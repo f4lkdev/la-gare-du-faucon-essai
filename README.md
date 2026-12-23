@@ -1,4 +1,4 @@
-# La Gare (0.3.2)
+# La Gare (0.3.3)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 

@@ -37,9 +37,16 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
 
   function basculer(u, branche, oui) {
     const s = choisis.get(u.id) || new Set();
-    if (oui ?? !s.has(branche)) s.add(branche); else s.delete(branche);
+    if (oui ?? !s.has(branche)) {
+      // « Général » et les sous-branches s'excluent.
+      if (branche === GENERAL) s.clear(); else s.delete(GENERAL);
+      s.add(branche);
+    } else s.delete(branche);
     if (s.size) choisis.set(u.id, s); else choisis.delete(u.id);
   }
+
+  // Rien de choisi : l'univers ouvert à l'écran est pris, dans « Général ».
+  const retenus = () => (choisis.size || mode !== "choix" || !univers() ? choisis : new Map([[actif, new Set([GENERAL])]]));
 
   // Redessine sans perdre ce qui est en train d'être écrit.
   function redessiner() {
@@ -95,7 +102,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     barre.textContent = ""; barre.hidden = mode === "liste" || mode === "modif";
     for (const u of liste) {
       const n = choisis.get(u.id)?.size || 0;
-      const b = bouton(barre, "", () => { actif = u.id; aller("choix"); }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
+      const b = bouton(barre, "", () => { actif = u.id; dire("resultat", ""); aller("choix"); }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
       el(b, "span", u.icone).setAttribute("aria-hidden", "true");
       b.append(u.nom + (n ? ` (${n})` : ""));
     }
@@ -107,12 +114,14 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   const panneaux = {
     choix(p) {
       const u = univers();
-      if (!u) { el(p, "p", "Appuie sur Nouveau pour créer ton premier univers."); return; }
+      if (!u) { el(p, "p", liste.length ? "Choisis un univers." : "Appuie sur Nouveau pour créer ton premier univers."); return; }
       el(p, "h3", u.nom);
+      const pris = retenus().get(u.id);
+      const choix = (zone, b, texte, classe) => bouton(zone, texte, () => { basculer(u, b); dire("resultat", ""); dessiner(); }, { presse: Boolean(pris?.has(b)), classe });
+      choix(el(p, "div", "", "choix"), GENERAL, "Général (par défaut)", "defaut");
+      el(p, "p", pris ? "Sans sous-branche, ça va dans Général." : "Pour ajouter aussi cet univers, choisis Général ou une sous-branche.", "conseil");
       const zone = el(p, "div", "", "choix");
-      for (const b of [GENERAL, ...u.branches]) {
-        bouton(zone, b || "Général", () => { basculer(u, b); dire("resultat", ""); dessiner(); }, { presse: Boolean(choisis.get(u.id)?.has(b)) });
-      }
+      for (const b of u.branches) choix(zone, b, b);
       champ(p, {
         nom: "Ajouter une sous-branche…", libelle: "Ajouter",
         action: (nom) => {
@@ -194,7 +203,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     $("organiser").textContent = gestion ? "Terminé" : "Organiser"; $("organiser").disabled = occupe;
     dessinerBarre();
     $("panneau").textContent = ""; panneaux[mode]($("panneau"));
-    const resume = liste.filter((u) => choisis.has(u.id)).map((u) => u.nom + " › " + [...choisis.get(u.id)].map((b) => b || "Général").join(", "));
+    const resume = liste.filter((u) => retenus().has(u.id)).map((u) => u.nom + " › " + [...retenus().get(u.id)].map((b) => b || "Général").join(", "));
     dire("selection", resume.length ? "Sélection : " + resume.join(" · ") : "");
   }
   $("organiser").addEventListener("click", () => aller(mode === "liste" || mode === "modif" ? "choix" : "liste"));
@@ -207,12 +216,12 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
         for (const b of [...s]) if (!u || (b !== GENERAL && !u.branches.includes(b))) s.delete(b);
         if (!s.size) choisis.delete(id);
       }
-      if (!univers()) actif = liste[0]?.id || null;
+      if (!univers()) actif = null; // aucun univers ouvert d'office : rien ne part au mauvais endroit
       if (!liste.length) mode = "nouveau";
       dessiner();
     },
-    choix: () => [...choisis].map(([id, s]) => ({ id, branches: [...s].filter((b) => b !== GENERAL) })),
-    vider() { choisis.clear(); mode = "choix"; dire("aide", ""); },
+    choix: () => [...retenus()].map(([id, s]) => ({ id, branches: [...s].filter((b) => b !== GENERAL) })),
+    vider() { choisis.clear(); actif = null; mode = "choix"; dire("aide", ""); },
     occupe: () => occupe,
   };
 }

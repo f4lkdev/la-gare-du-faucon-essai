@@ -20,6 +20,7 @@ textarea { background:var(--carte); }
 .choix { display:flex; flex-wrap:wrap; gap:8px; }
 .choix button { width:auto; min-height:44px; margin:0; padding:8px 14px; background:var(--carte); }
 .choix button[aria-pressed="true"] { background:var(--action); color:var(--surAction); border-color:var(--action); }
+.choix .defaut { border-style:dashed; } .conseil { margin:6px 0 10px; font-size:14px; color:var(--doux); }
 .nue { background:none; border:0; padding:0; margin:20px 0 0; }
 .entete { display:flex; justify-content:space-between; align-items:center; } .entete h2 { font-size:15px; margin:0; } .entete button { width:auto; min-height:44px; margin:0; padding:0 14px; }
 #barre { display:flex; gap:8px; overflow-x:auto; padding:6px 4px 10px; margin:0 -4px; }

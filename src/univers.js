@@ -195,7 +195,7 @@ export function creerGestionUnivers({ notion, Refus }) {
 
   // Transforme les choix de la page en étiquettes pour Sources.
   async function classer(env, choix) {
-    if (!Array.isArray(choix) || !choix.length) throw new Refus(400, "Choisis au moins une sous-branche.");
+    if (!Array.isArray(choix) || !choix.length) throw new Refus(400, "Choisis un univers.");
     if (choix.length > 10 || new Set(choix.map((c) => c?.id)).size !== choix.length) throw new Refus(400, "Trop d'univers sélectionnés.");
     const domaines = [], playlists = [];
     const univers = await Promise.all(choix.map((c) => trouver(env, c?.id)));

@@ -102,7 +102,7 @@ $("formSource").addEventListener("submit", async (e) => {
   if (!lien) { dire("resultat", "Il manque un lien valable.", false); $("lien").focus(); return; }
   if (univers.occupe()) { dire("resultat", "Attends la fin de la modification des univers.", false); return; }
   const choix = univers.choix();
-  if (!choix.length) { dire("resultat", "Choisis au moins une sous-branche.", false); return; }
+  if (!choix.length) { dire("resultat", "Choisis un univers.", false); return; }
   $("envoyer").disabled = true; dire("resultat", "Envoi en cours…");
   try {
     const r = await api("sources", {
