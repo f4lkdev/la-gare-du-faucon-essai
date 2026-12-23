@@ -5,6 +5,8 @@ import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien, c
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test", ID = "LfvnZT51H8M";
 const env = { NOTION_TOKEN: "jeton-factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS: { fetch: async () => new Response("page") } };
+const vraiDelai = setTimeout; globalThis.setTimeout = (f) => vraiDelai(f, 0); // pas d'attente dans les tests
+let confond = false, pannesApres = Infinity;
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const brut = (rt) => (rt || []).map((m) => ({ ...m, plain_text: m.text?.content ?? m.plain_text }));
 const texte = (t) => [{ plain_text: t }];
@@ -19,7 +21,10 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.startsWith("https://www.youtube.com/oembed")) return Response.json({ title: "Titre #shorts YouTube", author_name: "Chaîne" });
   if (statutNotion !== 200) return Response.json({ code: "x", message: "secret interne" }, { status: statutNotion });
   const faux = (m) => Response.json({ code: "validation_error", message: m }, { status: 400 });
-  if (url.endsWith("/univers/query")) return Response.json({ results: pages.filter((p) => p.parent.data_source_id === "univers" && !p.in_trash) });
+  if (url.endsWith("/univers/query")) {
+    const t = pages.filter((p) => p.parent.data_source_id === "univers" && !p.in_trash), de = Number(corps.start_cursor || 0);
+    return Response.json({ results: t.slice(de, de + 2), has_more: t.length > de + 2, next_cursor: String(de + 2) });
+  }
   if (url.endsWith("/base/query")) {
     if (corps.filter.or) {
       const types = { URL: "url", "ID source": "rich_text" };
@@ -38,6 +43,8 @@ globalThis.fetch = async (url, o = {}) => {
   const p = pages.find((x) => url.endsWith("/pages/" + x.id));
   if (!p) return Response.json({ code: "object_not_found" }, { status: 404 });
   if (o.method === "PATCH") {
+    if (--pannesApres < 0) return Response.json({ code: "rate_limited" }, { status: 429 });
+    if (confond) return Response.json(structuredClone(p));
     if (corps.in_trash) p.in_trash = true;
     for (const [k, v] of Object.entries(corps.properties || {})) p.properties[k] = v.title ? { title: brut(v.title) } : v.rich_text ? { rich_text: brut(v.rich_text) } : v;
   }
@@ -49,7 +56,7 @@ const appel = (chemin, { corps, cookie, origine = BASE, methode } = {}) => worke
   body: corps === undefined ? undefined : typeof corps === "string" ? corps : JSON.stringify(corps),
 }), env);
 const connexion = async () => (await appel("/api/connexion", { corps: { code: CODE } })).headers.get("Set-Cookie").split(";")[0];
-test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; pages = depart(); suite = 100; });
+test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; pages = depart(); suite = 100; confond = false; pannesApres = Infinity; });
 const creations = () => appels.filter((a) => a.url.endsWith("/pages") && a.method === "POST");
 const modif = async (corps, cookie) => { const r = await appel("/api/univers/modifier", { cookie: cookie || await connexion(), corps }); return { statut: r.status, ...(await r.json()) }; };
 const noms = (n, col = "Domaine") => pages.find((p) => p.id === id(n)).properties[col].multi_select.map((o) => o.name);
@@ -211,4 +218,20 @@ test("ordre : seuls les univers déplacés sont modifiés", async () => {
 test("comparaison des noms", () => {
   assert.equal(cleNom("Low-Tech"), cleNom("low tech")); assert.equal(cleNom("Électronique"), "electronique");
   assert.notEqual(cleNom("🎧"), cleNom("🎹")); assert.notEqual(cleNom("日本"), cleNom("中国"));
+});
+test("renommage interrompu : rien n'est perdu et la reprise termine", async () => {
+  for (let i = 0; i < 40; i++) pages.push(fiche(200 + i, ["Création musicale", "VST"]));
+  const cookie = await connexion(), corps = { action: "renommer-branche", id: id(2), branche: "VST", nom: "Plugins" }, journal = console.error;
+  pannesApres = 10; console.error = () => {};
+  try { assert.equal((await modif(corps, cookie)).statut, 503); } finally { console.error = journal; }
+  const faites = [...Array(40).keys()].filter((i) => noms(200 + i).includes("Plugins")).length;
+  assert.equal(faites, 10); assert.ok(pages[1].properties["Sous-branches"].rich_text[0].plain_text.includes("VST"), "l'ancien nom reste tant que ce n'est pas fini");
+  for (let i = 0; i < 40; i++) assert.equal(noms(200 + i).length, 2);
+  pannesApres = Infinity; let r; do r = await modif(corps, cookie); while (r.reste);
+  for (let i = 0; i < 40; i++) assert.deepEqual(noms(200 + i), ["Création musicale", "Plugins"]);
+});
+test("Notion garde l'ancien nom : on s'arrête sans changer l'univers", async () => {
+  pages.push(fiche(50, ["Création musicale", "VST"])); confond = true;
+  assert.equal((await modif({ action: "renommer-branche", id: id(2), branche: "VST", nom: "V.S.T" })).statut, 409);
+  assert.equal(appels.filter((a) => a.method === "PATCH").length, 1);
 });

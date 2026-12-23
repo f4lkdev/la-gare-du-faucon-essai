@@ -3,6 +3,8 @@ import { cleNom } from "../public/partage.js";
 import { ICONES } from "../public/modeles.js";
 
 const MAX_UNIVERS = 30, MAX_BRANCHES = 40, LOT = 25;
+const PAUSE = 700; // ms entre deux groupes de 3 : Notion accepte environ 3 demandes par seconde
+const attendre = (ms) => new Promise((fini) => setTimeout(fini, ms));
 
 export const texteBrut = (morceaux) => (morceaux || []).map((m) => m.plain_text || "").join("");
 export const enTexte = (t) => (t ? [{ type: "text", text: { content: t } }] : []);
@@ -38,8 +40,14 @@ export function creerGestionUnivers({ notion, Refus }) {
   }
 
   async function lister(env) {
-    const { results } = await notion(env, `/data_sources/${env.UNIVERS_ID}/query`, { sorts: [{ property: "Ordre", direction: "ascending" }], page_size: 100 });
-    return (results || []).map(lire).filter((u) => u.nom).sort((a, b) => a.ordre - b.ordre);
+    const lignes = [];
+    let suite;
+    do {
+      const r = await notion(env, `/data_sources/${env.UNIVERS_ID}/query`, { sorts: [{ property: "Ordre", direction: "ascending" }], page_size: 100, ...(suite && { start_cursor: suite }) });
+      lignes.push(...(r.results || []));
+      suite = r.has_more ? r.next_cursor : null;
+    } while (suite && lignes.length < 500);
+    return lignes.map(lire).filter((u) => u.nom).sort((a, b) => a.ordre - b.ordre);
   }
 
   // Lecture directe : une recherche Notion peut avoir quelques secondes de retard.
@@ -62,16 +70,26 @@ export function creerGestionUnivers({ notion, Refus }) {
   const enregistrer = (env, id, properties) => notion(env, "/pages/" + id, { properties }, "PATCH");
   const colonneBranches = (branches) => ({ "Sous-branches": { rich_text: enMorceaux(branches.join("\n")) } });
 
+  // Par groupes de 3. En cas d'échec, le groupe en cours se termine avant de signaler l'erreur.
+  async function parGroupes(liste, action) {
+    for (let i = 0; i < liste.length; i += 3) {
+      if (i) await attendre(PAUSE);
+      const resultats = await Promise.allSettled(liste.slice(i, i + 3).map(action));
+      const echec = resultats.find((r) => r.status === "rejected");
+      if (echec) throw echec.reason;
+    }
+  }
+
   // Notion ne sait pas renommer une étiquette : on la remplace sur chaque fiche, par lots.
   async function remplacerDansSources(env, colonne, ancien, nouveau) {
     const { results, has_more } = await notion(env, `/data_sources/${env.SOURCES_ID}/query`, { filter: { property: colonne, multi_select: { contains: ancien } }, page_size: LOT });
     const fiches = (results || []).filter((p) => p.properties?.[colonne]?.multi_select?.some((o) => o.name === ancien));
-    for (let i = 0; i < fiches.length; i += 3) {
-      await Promise.all(fiches.slice(i, i + 3).map((p) => {
-        const noms = [...new Set(p.properties[colonne].multi_select.map((o) => (o.name === ancien ? nouveau : o.name)))];
-        return enregistrer(env, p.id, { [colonne]: { multi_select: noms.map((name) => ({ name })) } });
-      }));
-    }
+    await parGroupes(fiches, async (p) => {
+      const noms = [...new Set(p.properties[colonne].multi_select.map((o) => (o.name === ancien ? nouveau : o.name)))];
+      const apres = await enregistrer(env, p.id, { [colonne]: { multi_select: noms.map((name) => ({ name })) } });
+      // Notion peut confondre deux noms très proches et garder l'ancien : on s'arrête au lieu de croire que c'est fait.
+      if (apres.properties?.[colonne]?.multi_select?.some((o) => o.name === ancien)) throw new Refus(409, "Notion confond ces deux noms. Choisis un nom plus différent.");
+    });
     return { faites: fiches.length, reste: Boolean(has_more) };
   }
 
@@ -85,7 +103,7 @@ export function creerGestionUnivers({ notion, Refus }) {
     const branches = [];
     for (const brute of corps.branches || []) {
       const b = verifierNom(brute);
-      try { verifierLibre([...liste, { nom, branches }], b, "Domaine"); branches.push(b); } catch (e) { if (!(e instanceof Refus)) throw e; }
+      try { verifierLibre([...liste, { nom, branches, playlist: false }], b, "Domaine"); branches.push(b); } catch (e) { if (!(e instanceof Refus)) throw e; }
     }
     const page = await notion(env, "/pages", {
       parent: { type: "data_source_id", data_source_id: env.UNIVERS_ID },
@@ -104,9 +122,7 @@ export function creerGestionUnivers({ notion, Refus }) {
       throw new Refus(409, "La liste a changé. Rouvre La Gare puis recommence.");
     }
     const aChanger = ids.map((id, i) => ({ id, ordre: i + 1 })).filter(({ id, ordre }) => liste.find((u) => u.id === id).ordre !== ordre);
-    for (let i = 0; i < aChanger.length; i += 3) {
-      await Promise.all(aChanger.slice(i, i + 3).map(({ id, ordre }) => enregistrer(env, id, { Ordre: { number: ordre } })));
-    }
+    await parGroupes(aChanger, ({ id, ordre }) => enregistrer(env, id, { Ordre: { number: ordre } }));
     return { ok: true };
   }
 

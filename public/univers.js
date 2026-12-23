@@ -41,14 +41,21 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     if (s.size) choisis.set(u.id, s); else choisis.delete(u.id);
   }
 
-  // Une seule modification à la fois. En cas d'échec, l'écran garde le dernier état connu.
+  // Redessine sans perdre ce qui est en train d'être écrit.
+  function redessiner() {
+    const saisies = new Map([...$("panneau").querySelectorAll("input")].map((i) => [i.getAttribute("aria-label"), i.value]));
+    dessiner();
+    for (const i of $("panneau").querySelectorAll("input")) if (saisies.has(i.getAttribute("aria-label"))) i.value = saisies.get(i.getAttribute("aria-label"));
+  }
+
+  // Une seule modification à la fois. En cas d'échec, la saisie et le dernier état connu restent à l'écran.
   async function modifier(action, reussite) {
     if (occupe) return;
-    occupe = true; dire("aide", "Enregistrement…"); dessiner();
+    occupe = true; dire("aide", "Enregistrement…"); redessiner();
     let message = "", ok = true;
     try { message = (await action()) || reussite || ""; }
     catch (e) { ok = false; message = null; gererErreur(e, "aide"); }
-    occupe = false; dessiner();
+    occupe = false; if (ok) dessiner(); else redessiner();
     if (message !== null) dire("aide", message, message ? ok : undefined);
   }
   const remplacer = (u) => { liste = liste.map((x) => (x.id === u.id ? u : x)); };
@@ -61,10 +68,19 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   }).then(() => { $("barre").scrollLeft = $("barre").scrollWidth; });
 
   // Le serveur avance par lots : on redemande jusqu'à la dernière fiche.
+  // Notion occupé ou réseau coupé : trois nouveaux essais. Reprendre est sans danger, les fiches déjà faites sont ignorées.
   async function renommer(corps) {
-    let total = 0;
+    let total = 0, echecs = 0;
     for (let tour = 0; tour < 60; tour++) {
-      const r = await api("univers/modifier", corps);
+      let r;
+      try { r = await api("univers/modifier", corps); }
+      catch (e) {
+        if (![0, 502, 503, 504].includes(e.statut)) throw e;
+        if (++echecs > 3) { e.message = "Renommage interrompu : une partie des fiches a peut-être déjà le nouveau nom. Garde le même nom et appuie encore sur Renommer pour finir."; throw e; }
+        dire("aide", `Notion ne répond pas, nouvel essai (${echecs}/3)…`);
+        await new Promise((fini) => setTimeout(fini, 2000 * echecs));
+        continue;
+      }
       total += r.faites;
       if (!r.reste) { remplacer(r.univers); return total; }
       dire("aide", `Mise à jour des fiches… (${total})`);
@@ -117,7 +133,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       }
       el(p, "h3", "Ou créer le tien");
       const zone = el(p, "div", "", "choix icones");
-      for (const i of ICONES) bouton(zone, i, () => { const saisi = p.querySelector("input").value; icone = i; dessiner(); $("panneau").querySelector("input").value = saisi; }, { presse: i === icone, nom: "Icône " + i });
+      for (const i of ICONES) bouton(zone, i, () => { icone = i; redessiner(); }, { presse: i === icone, nom: "Icône " + i });
       champ(p, { nom: "Nom de l'univers", libelle: "Créer", action: (nom) => creer({ nom, icone, branches: [] }) });
     },
     liste(p) {
