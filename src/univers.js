@@ -59,10 +59,10 @@ export function creerGestionUnivers({ notion, Refus }) {
   }
 
   // Lecture directe : une recherche Notion peut avoir quelques secondes de retard.
-  async function trouver(env, id) {
+  async function trouver(env, id, corbeille = false) {
     const page = await notion(env, "/pages/" + verifierId(id));
     const sansTirets = (t) => String(t || "").replaceAll("-", "").toLowerCase();
-    if (page.in_trash || sansTirets(page.parent?.data_source_id) !== sansTirets(env.UNIVERS_ID)) throw new Refus(404, "Cet univers n'existe plus. Rouvre La Gare.");
+    if ((page.in_trash && !corbeille) || sansTirets(page.parent?.data_source_id) !== sansTirets(env.UNIVERS_ID)) throw new Refus(404, "Cet univers n'existe plus. Rouvre La Gare.");
     return lire(page);
   }
 
@@ -135,8 +135,19 @@ export function creerGestionUnivers({ notion, Refus }) {
     return { ok: true };
   }
 
+  // Sort un univers de la corbeille Notion, si ses noms n'ont pas été repris entre-temps.
+  async function restaurer(env, id) {
+    const u = await trouver(env, id, true), autres = (await lister(env)).filter((x) => x.id !== u.id);
+    if (autres.length >= MAX_UNIVERS) throw new Refus(400, `La Gare accepte ${MAX_UNIVERS} univers au maximum.`);
+    verifierLibre(autres, u.nom, "Domaine");
+    for (const b of u.branches) verifierLibre(autres, b, u.playlist ? "Playlist" : "Domaine");
+    await notion(env, "/pages/" + u.id, { in_trash: false }, "PATCH");
+    return { univers: public_(u) };
+  }
+
   async function modifier(env, corps) {
     if (corps.action === "ordonner") return ordonner(env, corps.ids);
+    if (corps.action === "restaurer") return restaurer(env, corps.id);
     const u = await trouver(env, corps.id);
     const colonne = u.playlist ? "Playlist" : "Domaine";
     const connue = (b) => { if (!u.branches.includes(b)) throw new Refus(404, "Cette sous-branche n'existe plus. Rouvre La Gare."); return b; };
@@ -153,7 +164,9 @@ export function creerGestionUnivers({ notion, Refus }) {
         const b = verifierNom(corps.nom);
         if (u.branches.length >= MAX_BRANCHES) throw new Refus(400, `${MAX_BRANCHES} sous-branches au maximum.`);
         verifierLibre(await autres(), b, colonne);
-        u.branches.push(b);
+        // « position » sert à remettre une sous-branche à sa place.
+        const place = Number.isInteger(corps.position) && corps.position >= 0 ? corps.position : u.branches.length;
+        u.branches.splice(place, 0, b);
         await enregistrer(env, u.id, colonneBranches(u.branches));
         break;
       }

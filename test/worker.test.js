@@ -49,7 +49,7 @@ globalThis.fetch = async (url, o = {}) => {
   if (o.method === "PATCH") {
     if (--pannesApres < 0) return Response.json({ code: "rate_limited" }, { status: 429 });
     if (confond) return Response.json(structuredClone(p));
-    if (corps.in_trash) p.in_trash = true;
+    if ("in_trash" in corps) p.in_trash = corps.in_trash;
     for (const [k, v] of Object.entries(corps.properties || {})) p.properties[k] = v.title ? { title: brut(v.title) } : v.rich_text ? { rich_text: brut(v.rich_text) } : v;
   }
   return Response.json(structuredClone(p));
@@ -256,4 +256,16 @@ test("aucun univers choisi : la source est gardée sans classement", async () =>
   assert.equal(r.status, 201);
   const p = creations()[0].corps.properties;
   assert.deepEqual(p.Domaine.multi_select, []); assert.deepEqual(p.Playlist.multi_select, []); assert.equal(p.Statut.select.name, "À traiter");
+});
+test("annuler : sous-branche remise à sa place, univers sorti de la corbeille sauf si un nom est repris", async () => {
+  await modif({ action: "retirer-branche", id: id(2), branche: "VST" });
+  const r = await modif({ action: "ajouter-branche", id: id(2), nom: "VST", position: 0 });
+  assert.deepEqual(r.univers.branches, ["VST", "Guitare"]);
+  await modif({ action: "supprimer", id: id(2) }); assert.equal(pages[1].in_trash, true);
+  await modif({ action: "ajouter-branche", id: id(3), nom: "Guitare" });
+  assert.equal((await modif({ action: "restaurer", id: id(2) })).statut, 409); assert.equal(pages[1].in_trash, true);
+  await modif({ action: "retirer-branche", id: id(3), branche: "Guitare" });
+  const s = await modif({ action: "restaurer", id: id(2) });
+  assert.equal(s.statut, 200); assert.equal(s.univers.nom, "Création musicale"); assert.equal(pages[1].in_trash, false);
+  pages.push(fiche(50, ["Travail"])); assert.equal((await modif({ action: "restaurer", id: id(50) })).statut, 404);
 });

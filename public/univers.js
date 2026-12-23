@@ -65,14 +65,49 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     occupe = false; if (ok) dessiner(); else redessiner();
     if (message !== null) dire("aide", message, message ? ok : undefined);
   }
+  const envoyer = (action, corps) => api("univers/modifier", { action, ...corps });
+  const lire = (id) => liste.find((u) => u.id === id);
+
+  // Annuler : chaque changement réussi garde de quoi revenir en arrière. On défait toujours le plus récent d'abord.
+  const pile = [];
+  const retenir = (texte, defaire) => pile.push({ texte, defaire });
+  const annuler = () => modifier(async () => {
+    const { texte, defaire } = pile.at(-1);
+    try { await defaire(); }
+    catch (e) { if ([400, 404, 409].includes(e.statut)) pile.pop(); throw e; } // devenu impossible : ne pas bloquer les suivants
+    pile.pop(); nettoyer();
+    return "Annulé : " + texte + ".";
+  });
+  // Garde seulement les choix encore valables.
+  function nettoyer() {
+    for (const [id, s] of [...choisis]) {
+      const u = lire(id);
+      for (const b of [...s]) if (!u || (b !== GENERAL && !u.branches.includes(b))) s.delete(b);
+      if (!s.size) choisis.delete(id);
+    }
+    if (!univers()) actif = null; // aucun univers ouvert d'office : rien ne part au mauvais endroit
+  }
   const remplacer = (u) => { liste = liste.map((x) => (x.id === u.id ? u : x)); };
 
   const creer = (modele) => modifier(async () => {
     const { univers: u } = await api("univers", modele);
     liste.push(u); actif = u.id; mode = "choix";
+    retenir(`création de « ${u.nom} »`, () => supprimer(u.id));
     const absentes = modele.branches.length - u.branches.length;
     return `« ${u.nom} » est créé.` + (absentes ? ` ${absentes} sous-branche(s) existaient déjà ailleurs.` : "");
   }).then(() => { $("barre").scrollLeft = $("barre").scrollWidth; });
+
+  async function supprimer(id) {
+    await envoyer("supprimer", { id });
+    liste = liste.filter((x) => x.id !== id); choisis.delete(id);
+    if (actif === id) actif = null;
+  }
+  async function renommerBranche(id, ancien, nom) {
+    const place = lire(id).branches.indexOf(ancien), n = await renommer({ action: "renommer-branche", id, branche: ancien, nom });
+    const u = lire(id), nouveau = u.branches[place];
+    if (choisis.get(id)?.has(ancien)) { basculer(u, ancien, false); basculer(u, nouveau, true); }
+    return { n, nouveau };
+  }
 
   // Le serveur avance par lots : on redemande jusqu'à la dernière fiche.
   // Notion occupé ou réseau coupé : trois nouveaux essais. Reprendre est sans danger, les fiches déjà faites sont ignorées.
@@ -131,8 +166,9 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
           const deja = u.branches.find((b) => cleNom(b) === cleNom(nom));
           if (deja) { basculer(u, deja, true); dessiner(); dire("aide", `« ${deja} » existe déjà : elle est sélectionnée.`, true); return; }
           modifier(async () => {
-            const r = await api("univers/modifier", { action: "ajouter-branche", id: u.id, nom });
-            remplacer(r.univers); basculer(r.univers, r.univers.branches.at(-1), true);
+            const r = await envoyer("ajouter-branche", { id: u.id, nom }), b = r.univers.branches.at(-1);
+            remplacer(r.univers); basculer(r.univers, b, true);
+            retenir(`ajout de « ${b} »`, async () => remplacer((await envoyer("retirer-branche", { id: u.id, branche: b })).univers));
           }, "Sous-branche ajoutée et sélectionnée.");
         },
       });
@@ -150,23 +186,24 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       champ(p, { nom: "Nom de l'univers", libelle: "Créer", action: (nom) => creer({ nom, icone, branches: [] }) });
     },
     liste(p) {
+      el(p, "p", "Chaque changement est enregistré tout de suite.", "conseil");
       liste.forEach((u, i) => {
         const rang = el(p, "div", "", "rang");
         if (aSupprimer === u.id) {
           el(rang, "span", `Supprimer « ${u.nom} » ? Tes fiches restent.`);
           bouton(rang, "Oui", () => modifier(async () => {
-            await api("univers/modifier", { action: "supprimer", id: u.id });
-            liste = liste.filter((x) => x.id !== u.id); choisis.delete(u.id); aSupprimer = null;
-            if (actif === u.id) actif = liste[0]?.id || null;
+            await supprimer(u.id); aSupprimer = null;
+            retenir(`suppression de « ${u.nom} »`, async () => { liste.splice(i, 0, (await envoyer("restaurer", { id: u.id })).univers); });
           }, "Univers supprimé. Il reste dans la corbeille de Notion."), { classe: "mot danger" });
           bouton(rang, "Non", () => aller("liste"), { classe: "mot" });
           return;
         }
         el(rang, "span", u.icone + " " + u.nom);
         const deplacer = (pas) => modifier(async () => {
-          const ordre = [...liste]; [ordre[i], ordre[i + pas]] = [ordre[i + pas], ordre[i]];
-          await api("univers/modifier", { action: "ordonner", ids: ordre.map((x) => x.id) });
-          liste = ordre;
+          const avant = liste, ordre = [...liste]; [ordre[i], ordre[i + pas]] = [ordre[i + pas], ordre[i]];
+          const ranger = async (l) => { const ids = l.map((x) => x.id); await envoyer("ordonner", { ids }); liste = ids.map(lire); };
+          await ranger(ordre);
+          retenir(`déplacement de « ${u.nom} »`, () => ranger(avant));
         });
         if (i > 0) bouton(rang, "↑", () => deplacer(-1), { nom: "Monter " + u.nom });
         if (i < liste.length - 1) bouton(rang, "↓", () => deplacer(1), { nom: "Descendre " + u.nom });
@@ -177,24 +214,32 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     modif(p) {
       const u = univers();
       if (!u) return aller("liste");
-      const agir = (corps) => api("univers/modifier", { id: u.id, ...corps });
       el(p, "h3", "Nom de l'univers");
-      champ(p, { nom: "Nom de l'univers", valeur: u.nom, libelle: "Renommer", action: (nom) => modifier(async () => compteRendu(await renommer({ action: "renommer", id: u.id, nom }))) });
+      champ(p, { nom: "Nom de l'univers", valeur: u.nom, libelle: "Renommer", action: (nom) => modifier(async () => {
+        const n = await renommer({ action: "renommer", id: u.id, nom });
+        retenir(`« ${u.nom} » renommé en « ${lire(u.id).nom} »`, () => renommer({ action: "renommer", id: u.id, nom: u.nom }));
+        return compteRendu(n);
+      }) });
       el(p, "h3", "Icône");
       const zone = el(p, "div", "", "choix icones");
-      for (const i of ICONES) bouton(zone, i, () => modifier(async () => remplacer((await agir({ action: "icone", icone: i })).univers), "Icône changée."), { presse: i === u.icone, nom: "Icône " + i });
+      for (const i of ICONES) bouton(zone, i, () => modifier(async () => {
+        const mettre = async (icone) => remplacer((await envoyer("icone", { id: u.id, icone })).univers);
+        await mettre(i); retenir(`icône de « ${u.nom} »`, () => mettre(u.icone));
+      }, "Icône changée."), { presse: i === u.icone, nom: "Icône " + i });
       el(p, "h3", "Sous-branches");
       for (const b of u.branches) {
         const ligne = champ(p, {
           nom: "Sous-branche " + b, valeur: b, libelle: "Renommer",
           action: (nom) => modifier(async () => {
-            const n = await renommer({ action: "renommer-branche", id: u.id, branche: b, nom });
-            if (choisis.get(u.id)?.has(b)) { basculer(u, b, false); basculer(u, univers().branches[u.branches.indexOf(b)], true); }
+            const { n, nouveau } = await renommerBranche(u.id, b, nom);
+            retenir(`« ${b} » renommé en « ${nouveau} »`, () => renommerBranche(u.id, nouveau, b));
             return compteRendu(n);
           }),
         });
         bouton(ligne, "🗑️", () => modifier(async () => {
-          remplacer((await agir({ action: "retirer-branche", branche: b })).univers); basculer(u, b, false);
+          const position = u.branches.indexOf(b);
+          remplacer((await envoyer("retirer-branche", { id: u.id, branche: b })).univers); basculer(u, b, false);
+          retenir(`retrait de « ${b} »`, async () => remplacer((await envoyer("ajouter-branche", { id: u.id, nom: b, position })).univers));
         }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b });
       }
       bouton(p, "Retour à la liste", () => aller("liste"));
@@ -204,22 +249,19 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   function dessiner() {
     const gestion = mode === "liste" || mode === "modif";
     $("organiser").textContent = gestion ? "Terminé" : "Organiser"; $("organiser").disabled = occupe;
+    $("annuler").hidden = !pile.length; $("annuler").disabled = occupe;
+    $("annuler").textContent = pile.length ? "↶ Annuler : " + pile.at(-1).texte : "";
     dessinerBarre();
     $("panneau").textContent = ""; panneaux[mode]($("panneau"));
     const resume = liste.filter((u) => retenus().has(u.id)).map((u) => u.nom + " › " + [...retenus().get(u.id)].map((b) => b || "Général").join(", "));
     dire("selection", "Sélection : " + (resume.join(" · ") || "aucune, la vidéo ira dans Sources sans classement."));
   }
+  $("annuler").addEventListener("click", annuler);
   $("organiser").addEventListener("click", () => aller(mode === "liste" || mode === "modif" ? "choix" : "liste"));
 
   return {
     charger(nouvelle) {
-      liste = nouvelle;
-      for (const [id, s] of [...choisis]) { // garde les choix encore valables après une reconnexion
-        const u = liste.find((x) => x.id === id);
-        for (const b of [...s]) if (!u || (b !== GENERAL && !u.branches.includes(b))) s.delete(b);
-        if (!s.size) choisis.delete(id);
-      }
-      if (!univers()) actif = null; // aucun univers ouvert d'office : rien ne part au mauvais endroit
+      liste = nouvelle; pile.length = 0; nettoyer();
       if (!liste.length) mode = "nouveau";
       dessiner();
     },
