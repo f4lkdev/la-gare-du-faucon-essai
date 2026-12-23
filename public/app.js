@@ -142,11 +142,17 @@ $("formSource").addEventListener("submit", async (e) => {
   } finally { $("envoyer").disabled = false; }
 });
 
+// Le navigateur peut refuser de fermer la fenêtre : on indique alors quoi faire.
+$("fermer").addEventListener("click", () => {
+  window.close();
+  setTimeout(() => dire("aideFermer", "Tu peux revenir à YouTube avec le bouton Retour du téléphone."), 400);
+});
+
 $("autre").addEventListener("click", () => {
   for (const id of ["lien", "titre", "note", "nouveau"]) $(id).value = "";
   for (const zone in choisis) choisis[zone].clear();
   titreModifie = false; confirmer = "";
-  for (const id of ["dictee", "aide", "resultat"]) dire(id, "");
+  for (const id of ["dictee", "aide", "resultat", "aideFermer"]) dire(id, "");
   demarrer();
 });
 
