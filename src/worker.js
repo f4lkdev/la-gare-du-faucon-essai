@@ -188,7 +188,8 @@ async function repondre(requete, env) {
   const url = new URL(requete.url);
   const route = requete.method + " " + url.pathname;
   if (!env.NOTION_TOKEN || !env.SOURCES_ID) throw new Refus(500, "Configuration : il manque NOTION_TOKEN ou SOURCES_ID dans Cloudflare.");
-  if ((env.CODE_ACCES || "").length < 24) throw new Refus(500, "Configuration : CODE_ACCES manque ou fait moins de 24 caractères.");
+  const codeAssezLong = (env.CODE_ACCES || "").length >= 24;
+  if (!codeAssezLong) throw new Refus(500, "Configuration : CODE_ACCES manque ou fait moins de 24 caractères.");
   if (route === "POST /api/connexion") return connecter(requete, env);
   if (!(await sessionValide(requete, env.CODE_ACCES))) throw new Refus(401, "Connexion nécessaire.");
   if (route === "GET /api/options") return json(await options(env));

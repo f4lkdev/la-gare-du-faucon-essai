@@ -143,12 +143,15 @@ $("formSource").addEventListener("submit", async (e) => {
 });
 
 // Le navigateur peut refuser de fermer la fenêtre : on indique alors quoi faire.
+let minuteurFermer = null;
 $("fermer").addEventListener("click", () => {
+  clearTimeout(minuteurFermer);
   window.close();
-  setTimeout(() => dire("aideFermer", "Tu peux revenir à YouTube avec le bouton Retour du téléphone."), 400);
+  minuteurFermer = setTimeout(() => dire("aideFermer", "Utilise le bouton Retour du téléphone pour revenir à l'appli précédente."), 400);
 });
 
 $("autre").addEventListener("click", () => {
+  clearTimeout(minuteurFermer);
   for (const id of ["lien", "titre", "note", "nouveau"]) $(id).value = "";
   for (const zone in choisis) choisis[zone].clear();
   titreModifie = false; confirmer = "";
