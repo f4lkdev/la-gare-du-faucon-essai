@@ -1,11 +1,22 @@
 "use strict";
 // Lit ce que le menu Partager transmet. Aucune connexion, aucun enregistrement.
 (function (global) {
+  // Retire la ponctuation de fin de phrase, mais garde une parenthèse ouverte dans le lien.
+  function nettoyer(lien) {
+    let l = lien;
+    for (;;) {
+      const fin = l.slice(-1);
+      if (/[,.;:!?»\]}]/.test(fin)) l = l.slice(0, -1);
+      else if (fin === ")" && l.split(")").length > l.split("(").length) l = l.slice(0, -1);
+      else return l;
+    }
+  }
+
   function extraireLien(champs) {
     for (const champ of champs) {
       const trouve = String(champ || "").match(/https?:\/\/[^\s<>"']+/i);
       if (!trouve) continue;
-      try { return new URL(trouve[0].replace(/[),.;!»]+$/, "")).href; } catch { /* champ suivant */ }
+      try { return new URL(nettoyer(trouve[0])).href; } catch { /* champ suivant */ }
     }
     return "";
   }

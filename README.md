@@ -1,4 +1,4 @@
-# La Gare du Faucon (essai 0.1.0)
+# La Gare du Faucon (essai 0.1.1)
 
 Page de test pour Android, à installer depuis Chrome. Elle vérifie deux choses :
 

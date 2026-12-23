@@ -15,16 +15,17 @@ let ecoute = null, resultatDictee = "pas testée";
 function finDictee(texte, ok) { resultatDictee = texte; etat("dictee", texte, ok); }
 
 $("micro").addEventListener("click", () => {
-  if (ecoute) { ecoute.stop(); return; }
+  if (ecoute) { try { ecoute.stop(); } catch { /* déjà arrêtée */ } return; }
   if (!Reconnaissance) { finDictee("Dictée absente de ce navigateur", false); return; }
   const r = new Reconnaissance();
+  const avant = $("note").value.trim();
   let entendu = false, erreur = false;
   r.lang = "fr-FR"; r.continuous = false; r.interimResults = false;
   r.onresult = (e) => {
-    const mots = Array.from(e.results).filter((x) => x.isFinal).map((x) => x[0].transcript.trim()).join(" ");
+    const mots = Array.from(e.results).map((x) => x[0].transcript.trim()).join(" ").trim();
     if (!mots) return;
     entendu = true;
-    $("note").value = ($("note").value.trim() + " " + mots).trim();
+    $("note").value = (avant + " " + mots).trim();
   };
   r.onerror = (e) => { erreur = true; finDictee("Échec : " + (erreurs[e.error] || e.error), false); };
   r.onend = () => {
@@ -38,7 +39,7 @@ $("micro").addEventListener("click", () => {
 $("copier").addEventListener("click", async () => {
   const installe = matchMedia("(display-mode: standalone)").matches;
   const rapport = [
-    "Essai La Gare 0.1.0",
+    "Essai La Gare 0.1.1",
     "Installée : " + (installe ? "oui" : "non"),
     "Partage reçu : " + (partage.recu ? "oui" : "non"),
     "Plateforme : " + (partage.plateforme || "—"),
