@@ -10,7 +10,12 @@ globalThis.fetch = async (url, o = {}) => {
   url = String(url); appels.push({ url, ...o, corps: o.body && JSON.parse(o.body) });
   if (url.startsWith("https://www.youtube.com/oembed")) return Response.json({ title: "Titre #shorts YouTube", author_name: "Chaîne" });
   if (statutNotion !== 200) return Response.json({ code: "x", message: "secret interne" }, { status: statutNotion });
-  if (url.endsWith("/query")) return Response.json({ results: existants });
+  if (url.endsWith("/query")) {
+    // Comme Notion : le filtre doit correspondre au type de la colonne.
+    const types = { URL: "url", "ID source": "rich_text" };
+    const juste = appels.at(-1).corps.filter.or.every((f) => f[types[f.property]]?.equals);
+    return juste ? Response.json({ results: existants }) : Response.json({ code: "validation_error", message: "filtre" }, { status: 400 });
+  }
   if (url.endsWith("/pages")) return Response.json({ url: "https://www.notion.so/nouvelle" });
   return Response.json({ properties: { Domaine: { multi_select: { options: [{ name: "Musique" }] } }, Playlist: { multi_select: { options: [{ name: "House" }] } } } });
 };

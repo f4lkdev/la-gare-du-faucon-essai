@@ -76,7 +76,7 @@ async function notion(env, chemin, corps) {
 const texteBrut = (morceaux) => (morceaux || []).map((m) => m.plain_text || "").join("");
 
 async function chercherDoublon(env, lien, video) {
-  const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", rich_text: { equals: l } }));
+  const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
   if (video) filtres.push({ property: "ID source", rich_text: { equals: video } });
   const { results } = await notion(env, `/data_sources/${env.SOURCES_ID}/query`, { filter: { or: filtres }, page_size: 1 });
   if (!results?.length) return null;
