@@ -101,8 +101,7 @@ $("formSource").addEventListener("submit", async (e) => {
   const lien = extraireLien([$("lien").value]);
   if (!lien) { dire("resultat", "Il manque un lien valable.", false); $("lien").focus(); return; }
   if (univers.occupe()) { dire("resultat", "Attends la fin de la modification des univers.", false); return; }
-  const choix = univers.choix();
-  if (!choix.length) { dire("resultat", "Choisis un univers.", false); return; }
+  const choix = univers.choix(); // vide : la vidéo part dans Sources sans classement
   $("envoyer").disabled = true; dire("resultat", "Envoi en cours…");
   try {
     const r = await api("sources", {

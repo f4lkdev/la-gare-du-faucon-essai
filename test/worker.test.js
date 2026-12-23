@@ -120,7 +120,7 @@ test("doublon : signalé et rien n'est créé", async () => {
 });
 test("données invalides refusées sans rien créer", async () => {
   const cookie = await connexion(), lien = "https://a.fr";
-  for (const corps of [{ lien, choix: [] }, { lien }, { lien, choix: "A" }, { lien, choix: [null] }, { lien, choix: [{ id: "../users", branches: [] }] }, { lien, choix: [...CHOIX, ...CHOIX] }, { lien: "javascript:alert(1)", choix: CHOIX }, { lien: "ftp://a.fr", choix: CHOIX }, { lien: 3, choix: CHOIX }, { lien, choix: CHOIX, intentions: ["Supprimer"] }]) {
+  for (const corps of [{ lien }, { lien, choix: "A" }, { lien, choix: [null] }, { lien, choix: [{ id: "../users", branches: [] }] }, { lien, choix: [...CHOIX, ...CHOIX] }, { lien: "javascript:alert(1)", choix: CHOIX }, { lien: "ftp://a.fr", choix: CHOIX }, { lien: 3, choix: CHOIX }, { lien, choix: CHOIX, intentions: ["Supprimer"] }]) {
     assert.equal((await appel("/api/sources", { cookie, corps })).status, 400, JSON.stringify(corps));
   }
   assert.equal((await appel("/api/sources", { cookie, corps: { lien, choix: [{ id: id(2), branches: ["Inconnue"] }] } })).status, 409);
@@ -250,4 +250,10 @@ test("colonne absente : erreur claire, jamais d'univers vides ni de faux renomma
     try { assert.equal((await modif({ action: "renommer-branche", id: id(2), branche: "VST", nom: "Plugins" })).statut, 502); } finally { globalThis.fetch = vrai; }
     assert.ok(!appels.some((a) => a.method === "PATCH"));
   } finally { console.error = journal; }
+});
+test("aucun univers choisi : la source est gardée sans classement", async () => {
+  const r = await appel("/api/sources", { cookie: await connexion(), corps: { lien: "https://a.fr/page", titre: "Libre", choix: [] } });
+  assert.equal(r.status, 201);
+  const p = creations()[0].corps.properties;
+  assert.deepEqual(p.Domaine.multi_select, []); assert.deepEqual(p.Playlist.multi_select, []); assert.equal(p.Statut.select.name, "À traiter");
 });

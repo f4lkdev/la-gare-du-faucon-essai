@@ -102,7 +102,10 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     barre.textContent = ""; barre.hidden = mode === "liste" || mode === "modif";
     for (const u of liste) {
       const n = choisis.get(u.id)?.size || 0;
-      const b = bouton(barre, "", () => { actif = u.id; dire("resultat", ""); aller("choix"); }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
+      const b = bouton(barre, "", () => {
+        actif = mode === "choix" && u.id === actif ? null : u.id; // un second appui referme l'univers
+        dire("resultat", ""); aller("choix");
+      }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
       el(b, "span", u.icone).setAttribute("aria-hidden", "true");
       b.append(u.nom + (n ? ` (${n})` : ""));
     }
@@ -114,7 +117,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   const panneaux = {
     choix(p) {
       const u = univers();
-      if (!u) { el(p, "p", liste.length ? "Choisis un univers." : "Appuie sur Nouveau pour créer ton premier univers."); return; }
+      if (!u) { el(p, "p", liste.length ? "Choisis un univers si tu veux classer la vidéo tout de suite." : "Appuie sur Nouveau pour créer ton premier univers."); return; }
       el(p, "h3", u.nom);
       const pris = retenus().get(u.id);
       const choix = (zone, b, texte, classe) => bouton(zone, texte, () => { basculer(u, b); dire("resultat", ""); dessiner(); }, { presse: Boolean(pris?.has(b)), classe });
@@ -204,7 +207,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     dessinerBarre();
     $("panneau").textContent = ""; panneaux[mode]($("panneau"));
     const resume = liste.filter((u) => retenus().has(u.id)).map((u) => u.nom + " › " + [...retenus().get(u.id)].map((b) => b || "Général").join(", "));
-    dire("selection", resume.length ? "Sélection : " + resume.join(" · ") : "");
+    dire("selection", "Sélection : " + (resume.join(" · ") || "aucune, la vidéo ira dans Sources sans classement."));
   }
   $("organiser").addEventListener("click", () => aller(mode === "liste" || mode === "modif" ? "choix" : "liste"));
 
