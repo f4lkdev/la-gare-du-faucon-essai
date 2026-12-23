@@ -21,23 +21,27 @@ globalThis.fetch = async (url, o = {}) => {
   if (url.startsWith("https://www.youtube.com/oembed")) return Response.json({ title: "Titre #shorts YouTube", author_name: "Chaîne" });
   if (statutNotion !== 200) return Response.json({ code: "x", message: "secret interne" }, { status: statutNotion });
   const faux = (m) => Response.json({ code: "validation_error", message: m }, { status: 400 });
-  if (url.endsWith("/univers/query")) {
+  // Depuis la version 2026-12-01, une liste ne contient que le titre, sauf colonnes demandées.
+  const demandees = new URL(url).searchParams.getAll("filter_properties"), chemin = new URL(url).pathname;
+  const reduire = (l) => structuredClone(l).map((p) => ({ ...p, properties: Object.fromEntries(Object.entries(p.properties).filter(([k, v]) => (demandees.length ? demandees.includes(k) : v.title))) }));
+  if (chemin.endsWith("/univers/query")) {
     const t = pages.filter((p) => p.parent.data_source_id === "univers" && !p.in_trash), de = Number(corps.start_cursor || 0);
-    return Response.json({ results: t.slice(de, de + 2), has_more: t.length > de + 2, next_cursor: String(de + 2) });
+    return Response.json({ results: reduire(t.slice(de, de + 2)), has_more: t.length > de + 2, next_cursor: String(de + 2) });
   }
-  if (url.endsWith("/base/query")) {
+  if (chemin.endsWith("/base/query")) {
     if (corps.filter.or) {
       const types = { URL: "url", "ID source": "rich_text" };
-      return corps.filter.or.every((f) => f[types[f.property]]?.equals) ? Response.json({ results: existants }) : faux("filtre");
+      return corps.filter.or.every((f) => f[types[f.property]]?.equals) ? Response.json({ results: reduire(existants) }) : faux("filtre");
     }
     const { property, multi_select } = corps.filter;
     if (!multi_select?.contains) return faux("filtre");
     const t = pages.filter((p) => p.parent.data_source_id === "base" && p.properties[property].multi_select.some((x) => x.name === multi_select.contains));
-    return Response.json({ results: structuredClone(t.slice(0, corps.page_size)), has_more: t.length > corps.page_size });
+    return Response.json({ results: reduire(t.slice(0, corps.page_size)), has_more: t.length > corps.page_size });
   }
   if (url.endsWith("/pages") && o.method === "POST") {
     const p = { id: id(++suite), url: "https://www.notion.so/nouvelle", parent: corps.parent, properties: structuredClone(corps.properties) };
     for (const v of Object.values(p.properties)) for (const t of ["title", "rich_text"]) if (v[t]) v[t] = brut(v[t]);
+    if (corps.parent.data_source_id === "univers") p.properties["Rôle"] ||= { select: null }; // Notion renvoie aussi les colonnes vides
     pages.push(p); return Response.json(p);
   }
   const p = pages.find((x) => url.endsWith("/pages/" + x.id));
@@ -111,7 +115,7 @@ test("doublon : signalé et rien n'est créé", async () => {
   const r = await appel("/api/sources", { cookie, corps: { lien: "https://youtu.be/" + ID, choix: CHOIX } });
   assert.equal(r.status, 409); assert.equal((await r.json()).doublon.titre, "ECC");
   assert.equal(creations().length, 0);
-  assert.ok(appels.find((a) => a.url.endsWith("/query")).corps.filter.or.some((f) => f.property === "ID source" && f.rich_text.equals === ID));
+  assert.ok(appels.find((a) => new URL(a.url).pathname.endsWith("/query")).corps.filter.or.some((f) => f.property === "ID source" && f.rich_text.equals === ID));
   assert.equal((await (await appel("/api/apercu?lien=https://youtu.be/" + ID, { cookie })).json()).doublon.statut, "Référence");
 });
 test("données invalides refusées sans rien créer", async () => {
@@ -234,4 +238,16 @@ test("Notion garde l'ancien nom : on s'arrête sans changer l'univers", async ()
   pages.push(fiche(50, ["Création musicale", "VST"])); confond = true;
   assert.equal((await modif({ action: "renommer-branche", id: id(2), branche: "VST", nom: "V.S.T" })).statut, 409);
   assert.equal(appels.filter((a) => a.method === "PATCH").length, 1);
+});
+test("colonne absente : erreur claire, jamais d'univers vides ni de faux renommage", async () => {
+  const journal = console.error; console.error = () => {};
+  try {
+    delete pages[1].properties["Sous-branches"];
+    assert.equal((await appel("/api/options", { cookie: await connexion() })).status, 502);
+    pages = depart(); const f = fiche(50, ["Création musicale", "VST"]); pages.push(f);
+    const vrai = globalThis.fetch;
+    globalThis.fetch = async (u, o) => { const r = await vrai(u, o); if (!String(u).includes("/base/query")) return r; const j = await r.json(); j.results.forEach((p) => { p.properties = {}; }); return Response.json(j); };
+    try { assert.equal((await modif({ action: "renommer-branche", id: id(2), branche: "VST", nom: "Plugins" })).statut, 502); } finally { globalThis.fetch = vrai; }
+    assert.ok(!appels.some((a) => a.method === "PATCH"));
+  } finally { console.error = journal; }
 });

@@ -1,6 +1,6 @@
 // Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
 import { identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
-import { creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
+import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
 const VERSION_NOTION = "2026-12-01";
@@ -83,7 +83,7 @@ const univers = creerGestionUnivers({ notion, Refus });
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
   if (video) filtres.push({ property: "ID source", rich_text: { equals: video } });
-  const { results } = await notion(env, `/data_sources/${env.SOURCES_ID}/query`, { filter: { or: filtres }, page_size: 1 });
+  const { results } = await notion(env, cheminListe(env.SOURCES_ID, ["Titre", "Statut"]), { filter: { or: filtres }, page_size: 1 });
   if (!results?.length) return null;
   const p = results[0];
   return { titre: texteBrut(p.properties?.Titre?.title) || "Sans titre", statut: p.properties?.Statut?.select?.name || "", url: p.url };

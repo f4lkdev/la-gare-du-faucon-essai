@@ -82,12 +82,13 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
         continue;
       }
       total += r.faites;
-      if (!r.reste) { remplacer(r.univers); return total; }
+      if (!r.reste) { remplacer(r.univers); return { total, coupure: echecs > 0 }; }
       dire("aide", `Mise à jour des fiches… (${total})`);
     }
     throw new Error("Le renommage n'est pas terminé. Appuie encore sur Renommer pour continuer.");
   }
-  const compteRendu = (n) => "Renommé." + (n ? ` ${n} fiche(s) mise(s) à jour.` : "");
+  // Après une coupure, les fiches faites juste avant ne sont pas comptées : on le dit.
+  const compteRendu = ({ total, coupure }) => "Renommé." + (total ? ` ${coupure ? "Au moins " : ""}${total} fiche(s) mise(s) à jour.` : "");
 
   function dessinerBarre() {
     const barre = $("barre"), position = barre.scrollLeft;

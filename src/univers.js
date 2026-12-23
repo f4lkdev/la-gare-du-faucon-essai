@@ -9,6 +9,10 @@ const attendre = (ms) => new Promise((fini) => setTimeout(fini, ms));
 export const texteBrut = (morceaux) => (morceaux || []).map((m) => m.plain_text || "").join("");
 export const enTexte = (t) => (t ? [{ type: "text", text: { content: t } }] : []);
 
+// Depuis la version 2026-12-01 de Notion, une liste ne contient que le titre, sauf si on demande les autres colonnes.
+export const cheminListe = (base, colonnes) => `/data_sources/${base}/query?` + new URLSearchParams(colonnes.map((c) => ["filter_properties", c]));
+const COLONNES = ["Nom", "Icône", "Ordre", "Rôle", "Sous-branches"];
+
 // Notion limite chaque morceau à 2 000 caractères.
 export function enMorceaux(texte) {
   const lettres = Array.from(texte), morceaux = [];
@@ -17,14 +21,18 @@ export function enMorceaux(texte) {
 }
 
 export function creerGestionUnivers({ notion, Refus }) {
-  const lire = (page) => ({
-    id: page.id,
-    nom: texteBrut(page.properties?.Nom?.title).trim(),
-    icone: texteBrut(page.properties?.["Icône"]?.rich_text).trim() || ICONES[0],
-    ordre: page.properties?.Ordre?.number ?? 999,
-    playlist: page.properties?.["Rôle"]?.select?.name === "Playlist",
-    branches: [...new Set(texteBrut(page.properties?.["Sous-branches"]?.rich_text).split("\n").map((b) => b.trim()).filter(Boolean))],
-  });
+  const lire = (page) => {
+    // Une colonne absente n'est pas une colonne vide : mieux vaut s'arrêter que d'afficher des univers incomplets.
+    if (COLONNES.some((c) => !page.properties?.[c])) throw new Refus(502, "La base Univers est incomplète : une colonne manque ou a changé de nom.");
+    return {
+      id: page.id,
+      nom: texteBrut(page.properties?.Nom?.title).trim(),
+      icone: texteBrut(page.properties?.["Icône"]?.rich_text).trim() || ICONES[0],
+      ordre: page.properties?.Ordre?.number ?? 999,
+      playlist: page.properties?.["Rôle"]?.select?.name === "Playlist",
+      branches: [...new Set(texteBrut(page.properties?.["Sous-branches"]?.rich_text).split("\n").map((b) => b.trim()).filter(Boolean))],
+    };
+  };
   const public_ = ({ id, nom, icone, branches, playlist }) => ({ id, nom, icone, branches, playlist });
 
   function verifierNom(valeur) {
@@ -43,7 +51,7 @@ export function creerGestionUnivers({ notion, Refus }) {
     const lignes = [];
     let suite;
     do {
-      const r = await notion(env, `/data_sources/${env.UNIVERS_ID}/query`, { sorts: [{ property: "Ordre", direction: "ascending" }], page_size: 100, ...(suite && { start_cursor: suite }) });
+      const r = await notion(env, cheminListe(env.UNIVERS_ID, COLONNES), { sorts: [{ property: "Ordre", direction: "ascending" }], page_size: 100, ...(suite && { start_cursor: suite }) });
       lignes.push(...(r.results || []));
       suite = r.has_more ? r.next_cursor : null;
     } while (suite && lignes.length < 500);
@@ -82,7 +90,8 @@ export function creerGestionUnivers({ notion, Refus }) {
 
   // Notion ne sait pas renommer une étiquette : on la remplace sur chaque fiche, par lots.
   async function remplacerDansSources(env, colonne, ancien, nouveau) {
-    const { results, has_more } = await notion(env, `/data_sources/${env.SOURCES_ID}/query`, { filter: { property: colonne, multi_select: { contains: ancien } }, page_size: LOT });
+    const { results, has_more } = await notion(env, cheminListe(env.SOURCES_ID, [colonne]), { filter: { property: colonne, multi_select: { contains: ancien } }, page_size: LOT });
+    if ((results || []).some((p) => !p.properties?.[colonne])) throw new Refus(502, `La colonne ${colonne} de Sources est introuvable. Rien n'a été renommé.`);
     const fiches = (results || []).filter((p) => p.properties?.[colonne]?.multi_select?.some((o) => o.name === ancien));
     await parGroupes(fiches, async (p) => {
       const noms = [...new Set(p.properties[colonne].multi_select.map((o) => (o.name === ancien ? nouveau : o.name)))];
