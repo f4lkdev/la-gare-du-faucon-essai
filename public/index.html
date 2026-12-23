@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d2733">
+<title>La Gare</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>La Gare <span>0.2.0</span></h1>
+  <p id="message" class="etat" role="status"></p>
+
+  <section id="connexion" hidden>
+    <h2>Connexion</h2>
+    <form id="formCode">
+      <label for="code">Code d'accès (dans Bitwarden)</label>
+      <input id="code" type="password" autocomplete="current-password" required>
+      <button class="principal">Entrer</button>
+    </form>
+  </section>
+
+  <section id="fini" hidden>
+    <h2>C'est rangé dans Sources</h2>
+    <p id="finiTitre"></p>
+    <a id="finiLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
+    <button id="autre" type="button">Ajouter un autre lien</button>
+  </section>
+
+  <form id="formSource" hidden novalidate>
+    <div id="doublon" class="alerte" hidden>
+      <strong>Déjà dans Sources</strong>
+      <p id="doublonTitre"></p>
+      <a id="doublonLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche existante</a>
+    </div>
+
+    <label for="lien">Lien</label>
+    <input id="lien" type="url" inputmode="url" placeholder="https://…" required>
+    <label for="titre">Titre</label>
+    <input id="titre" type="text" maxlength="150" placeholder="Rempli tout seul pour YouTube">
+
+    <fieldset>
+      <legend>Univers <small>(un ou plusieurs)</small></legend>
+      <div id="univers" class="choix"></div>
+      <div class="ajout">
+        <label for="nouveau" class="invisible">Autre univers</label>
+        <input id="nouveau" type="text" maxlength="60" placeholder="Autre univers…">
+        <button id="ajouter" type="button">Ajouter</button>
+      </div>
+      <p id="aide" class="etat" aria-live="polite"></p>
+    </fieldset>
+
+    <fieldset id="blocPlaylists" hidden>
+      <legend>Playlist</legend>
+      <div id="playlists" class="choix"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Pour quoi faire ?</legend>
+      <div id="intentions" class="choix"></div>
+    </fieldset>
+
+    <label for="note">Note</label>
+    <textarea id="note" rows="4" maxlength="10000" placeholder="Pourquoi je garde ça"></textarea>
+    <button id="micro" type="button">Dicter la note</button>
+    <p id="dictee" class="etat" aria-live="polite"></p>
+
+    <button id="envoyer" class="principal">Envoyer dans Sources</button>
+    <p id="resultat" class="etat" role="alert"></p>
+  </form>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

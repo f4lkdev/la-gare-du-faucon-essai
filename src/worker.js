@@ -1,0 +1,211 @@
+// Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
+import { identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
+
+const NOTION = "https://api.notion.com/v1";
+const VERSION_NOTION = "2026-12-01";
+const COOKIE = "__Host-gare";
+const DUREE = 180 * 24 * 3600; // secondes
+const INTENTIONS = ["À étudier", "À tester", "À réutiliser", "À surveiller", "Juste garder"];
+
+class Refus extends Error {
+  constructor(statut, message) { super(message); this.statut = statut; }
+}
+
+const octets = (t) => new TextEncoder().encode(t);
+const json = (donnees, statut = 200, entetes = {}) => new Response(JSON.stringify(donnees), {
+  status: statut,
+  headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...entetes },
+});
+
+// --- Accès réservé à David ---
+
+const cleHmac = (code) => crypto.subtle.importKey("raw", octets(code), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+const hex = (tampon) => [...new Uint8Array(tampon)].map((o) => o.toString(16).padStart(2, "0")).join("");
+const depuisHex = (t) => new Uint8Array((t.match(/../g) || []).map((p) => parseInt(p, 16)));
+
+async function creerSession(code) {
+  const fin = String(Math.floor(Date.now() / 1000) + DUREE);
+  return fin + "." + hex(await crypto.subtle.sign("HMAC", await cleHmac(code), octets("session:" + fin)));
+}
+
+async function sessionValide(requete, code) {
+  const brut = (requete.headers.get("Cookie") || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
+  const [, fin, signature] = /^(\d{1,12})\.([0-9a-f]{64})$/.exec(brut?.slice(COOKIE.length + 1) || "") || [];
+  if (!fin || Number(fin) < Date.now() / 1000) return false;
+  return crypto.subtle.verify("HMAC", await cleHmac(code), depuisHex(signature), octets("session:" + fin));
+}
+
+// Compare sans laisser deviner le code par le temps de réponse.
+async function codeCorrect(essai, code) {
+  const cle = await cleHmac(code);
+  return crypto.subtle.verify("HMAC", cle, await crypto.subtle.sign("HMAC", cle, octets(essai)), octets(code));
+}
+
+async function lireCorps(requete) {
+  if (requete.headers.get("Origin") !== new URL(requete.url).origin) throw new Refus(403, "Origine refusée.");
+  if (!(requete.headers.get("Content-Type") || "").startsWith("application/json")) throw new Refus(415, "Format refusé.");
+  const texte = await requete.text();
+  if (texte.length > 20000) throw new Refus(413, "Le texte est trop long.");
+  let corps;
+  try { corps = JSON.parse(texte); } catch { throw new Refus(400, "Données illisibles."); }
+  if (!corps || typeof corps !== "object" || Array.isArray(corps)) throw new Refus(400, "Données illisibles.");
+  return corps;
+}
+
+// --- Notion ---
+
+async function notion(env, chemin, corps) {
+  let reponse;
+  try {
+    reponse = await fetch(NOTION + chemin, {
+      method: corps ? "POST" : "GET",
+      headers: { Authorization: "Bearer " + env.NOTION_TOKEN, "Notion-Version": VERSION_NOTION, "Content-Type": "application/json" },
+      body: corps ? JSON.stringify(corps) : undefined,
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch { throw new Refus(504, "Notion ne répond pas. Réessaie dans un instant."); }
+  if (reponse.ok) return reponse.json();
+  const detail = await reponse.json().catch(() => ({}));
+  console.error("Notion", reponse.status, detail.code, detail.message);
+  if (reponse.status === 401) throw new Refus(502, "La clé Notion est refusée.");
+  if (reponse.status === 404) throw new Refus(502, "La Gare n'a pas accès à la base Sources.");
+  if (reponse.status === 429) throw new Refus(503, "Notion est occupé. Réessaie dans un instant.");
+  throw new Refus(502, "Notion a refusé la demande (" + (detail.code || reponse.status) + ").");
+}
+
+const texteBrut = (morceaux) => (morceaux || []).map((m) => m.plain_text || "").join("");
+
+async function chercherDoublon(env, lien, video) {
+  const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", rich_text: { equals: l } }));
+  if (video) filtres.push({ property: "ID source", rich_text: { equals: video } });
+  const { results } = await notion(env, `/data_sources/${env.SOURCES_ID}/query`, { filter: { or: filtres }, page_size: 1 });
+  if (!results?.length) return null;
+  const p = results[0];
+  return { titre: texteBrut(p.properties?.Titre?.title) || "Sans titre", statut: p.properties?.Statut?.select?.name || "", url: p.url };
+}
+
+// Titre et chaîne donnés publiquement par YouTube. L'adresse est fixe : seul l'identifiant, déjà contrôlé, change.
+async function infosYouTube(video) {
+  if (!video) return {};
+  try {
+    const cible = encodeURIComponent("https://www.youtube.com/watch?v=" + video);
+    const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + cible, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return {};
+    const d = await r.json();
+    return { titre: nettoyerTitre(d.title), chaine: String(d.author_name || "").slice(0, 200) };
+  } catch { return {}; }
+}
+
+function verifierLien(valeur) {
+  try {
+    if (typeof valeur !== "string" || valeur.length > 2000) throw 0;
+    simplifierLien(valeur);
+    return new URL(valeur).href;
+  } catch { throw new Refus(400, "Ce lien n'est pas valable."); }
+}
+
+function listeDeNoms(valeur, maximum) {
+  if (valeur === undefined) return [];
+  if (!Array.isArray(valeur) || valeur.length > maximum) throw new Refus(400, "Trop de choix sélectionnés.");
+  const noms = valeur.map((v) => (typeof v === "string" ? v.replace(/,/g, " ").replace(/\s+/g, " ").trim() : ""));
+  if (noms.some((n) => !n || n.length > 60)) throw new Refus(400, "Un nom est vide ou trop long.");
+  return [...new Set(noms)];
+}
+
+const enTexte = (t) => (t ? [{ type: "text", text: { content: t } }] : []);
+const enChoix = (noms) => ({ multi_select: noms.map((name) => ({ name })) });
+
+function blocsNote(note) {
+  if (!note) return [];
+  const morceaux = [];
+  const lettres = Array.from(note);
+  for (let i = 0; i < lettres.length; i += 900) morceaux.push(lettres.slice(i, i + 900).join(""));
+  return [
+    { type: "heading_3", heading_3: { rich_text: enTexte("📝 Note de David (au partage)") } },
+    { type: "paragraph", paragraph: { rich_text: morceaux.flatMap(enTexte) } },
+  ];
+}
+
+// --- Demandes de la page ---
+
+async function options(env) {
+  const { properties } = await notion(env, `/data_sources/${env.SOURCES_ID}`);
+  const noms = (colonne) => (properties?.[colonne]?.multi_select?.options || []).map((o) => o.name);
+  const univers = noms("Domaine");
+  if (!univers.includes("Low-tech")) univers.push("Low-tech");
+  return { univers, playlists: noms("Playlist"), intentions: INTENTIONS };
+}
+
+async function apercu(env, valeur) {
+  const lien = verifierLien(valeur);
+  const { plateforme, video } = identifier(lien);
+  const [doublon, infos] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video)]);
+  return { plateforme, doublon, titre: infos.titre || "", chaine: infos.chaine || "" };
+}
+
+async function envoyer(env, corps) {
+  const lien = verifierLien(corps.lien);
+  const { plateforme, video } = identifier(lien);
+  const univers = listeDeNoms(corps.univers, 10);
+  if (!univers.length) throw new Refus(400, "Choisis au moins un univers.");
+  const playlists = listeDeNoms(corps.playlists, 10);
+  const intentions = listeDeNoms(corps.intentions, INTENTIONS.length);
+  if (intentions.some((i) => !INTENTIONS.includes(i))) throw new Refus(400, "Intention inconnue.");
+  const note = typeof corps.note === "string" ? corps.note.trim() : "";
+  if (note.length > 10000) throw new Refus(400, "La note est trop longue.");
+
+  const [doublon, infos] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video)]);
+  if (doublon) return json({ erreur: "Cette source est déjà dans Notion.", doublon }, 409);
+
+  const titre = nettoyerTitre(corps.titre) || infos.titre || "Source sans titre (" + (plateforme || "lien") + ")";
+  const page = await notion(env, "/pages", {
+    parent: { type: "data_source_id", data_source_id: env.SOURCES_ID },
+    properties: {
+      Titre: { title: enTexte(titre) },
+      URL: { url: simplifierLien(lien) },
+      Statut: { select: { name: "À traiter" } },
+      Plateforme: { select: { name: plateforme } },
+      "ID source": { rich_text: enTexte(video) },
+      "Chaîne / auteur": { rich_text: enTexte(infos.chaine) },
+      Domaine: enChoix(univers),
+      "Étiquettes": enChoix(intentions),
+      Playlist: enChoix(playlists),
+    },
+    children: blocsNote(note),
+  });
+  return json({ url: page.url, titre }, 201);
+}
+
+async function connecter(requete, env) {
+  const { code } = await lireCorps(requete);
+  if (typeof code !== "string" || !(await codeCorrect(code.trim(), env.CODE_ACCES))) throw new Refus(401, "Code incorrect.");
+  return json({ ok: true }, 200, {
+    "Set-Cookie": `${COOKIE}=${await creerSession(env.CODE_ACCES)}; Path=/; Max-Age=${DUREE}; HttpOnly; Secure; SameSite=Strict`,
+  });
+}
+
+async function repondre(requete, env) {
+  const url = new URL(requete.url);
+  const route = requete.method + " " + url.pathname;
+  if (!env.NOTION_TOKEN || !env.SOURCES_ID || (env.CODE_ACCES || "").length < 24) {
+    throw new Refus(500, "La Gare n'est pas encore configurée (clé Notion ou code d'accès).");
+  }
+  if (route === "POST /api/connexion") return connecter(requete, env);
+  if (!(await sessionValide(requete, env.CODE_ACCES))) throw new Refus(401, "Connexion nécessaire.");
+  if (route === "GET /api/options") return json(await options(env));
+  if (route === "GET /api/apercu") return json(await apercu(env, url.searchParams.get("lien")));
+  if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
+  throw new Refus(404, "Adresse inconnue.");
+}
+
+export default {
+  async fetch(requete, env) {
+    if (!/^\/api(\/|$)/.test(new URL(requete.url).pathname)) return env.ASSETS.fetch(requete);
+    try { return await repondre(requete, env); }
+    catch (e) {
+      if (e instanceof Refus) return json({ erreur: e.message }, e.statut);
+      console.error("Erreur imprévue", e?.message);
+      return json({ erreur: "Erreur imprévue dans La Gare." }, 500);
+    }
+  },
+};

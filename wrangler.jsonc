@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "la-gare",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  // Secrets à saisir dans le tableau de bord Cloudflare, jamais ici : NOTION_TOKEN et CODE_ACCES
+  "vars": {
+    "SOURCES_ID": "42d21fb6-5d36-818c-b9fa-000b7307ee14"
+  }
+}
