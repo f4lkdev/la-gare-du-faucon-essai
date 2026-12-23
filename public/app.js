@@ -1,15 +1,15 @@
 import { extraireLien, lirePartage } from "./partage.js";
+import { creerUnivers } from "./univers.js";
 
 const $ = (id) => document.getElementById(id);
 const dire = (id, texte, ok) => { $(id).textContent = texte; $(id).className = "etat" + (ok === undefined ? "" : ok ? " ok" : " non"); };
 const montrer = (...ids) => { for (const id of ["connexion", "fini", "formSource"]) $(id).hidden = !ids.includes(id); };
-const simple = (t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const partage = lirePartage(location.search);
 history.replaceState(null, "", location.pathname); // le lien partagé ne reste pas dans l'adresse
 
-const choisis = { univers: new Set(), playlists: new Set(), intentions: new Set() };
-let titreModifie = false, numeroApercu = 0, ecoute = null, confirmer = "", pret = false;
+const choisis = { intentions: new Set() };
+let titreModifie = false, numeroApercu = 0, ecoute = null, pret = false;
 
 class ErreurApi extends Error {
   constructor(statut, donnees) { super(donnees.erreur || "Erreur " + statut); this.statut = statut; this.donnees = donnees; }
@@ -31,16 +31,14 @@ function gererErreur(e, zone) {
   else dire(zone, e.message, false);
 }
 
+const univers = creerUnivers({ $, api, dire, gererErreur });
+
 function ajouterChoix(zone, nom, actif = false) {
   const b = document.createElement("button");
   b.type = "button"; b.textContent = nom;
   const regler = (oui) => {
     if (oui) choisis[zone].add(nom); else choisis[zone].delete(nom);
     b.setAttribute("aria-pressed", String(oui));
-    if (zone === "univers") {
-      const musique = choisis.univers.has("Musique");
-      $("blocPlaylists").hidden = !musique || !$("playlists").children.length;
-    }
   };
   b.addEventListener("click", () => { regler(!choisis[zone].has(nom)); dire("resultat", ""); });
   $(zone).append(b); regler(actif);
@@ -49,11 +47,10 @@ function ajouterChoix(zone, nom, actif = false) {
 async function demarrer() {
   try {
     const o = await api("options");
-    for (const zone of ["univers", "playlists", "intentions"]) {
-      const gardes = [...choisis[zone]];
-      $(zone).textContent = "";
-      for (const nom of new Set([...o[zone], ...gardes])) ajouterChoix(zone, nom, gardes.includes(nom));
-    }
+    const gardes = [...choisis.intentions];
+    $("intentions").textContent = "";
+    for (const nom of o.intentions) ajouterChoix("intentions", nom, gardes.includes(nom));
+    univers.charger(o.univers);
     dire("message", ""); montrer("formSource");
     if (!pret) { pret = true; $("lien").value = partage.lien; $("titre").value = partage.titre; }
     await apercu();
@@ -95,29 +92,6 @@ $("formCode").addEventListener("submit", async (e) => {
 $("lien").addEventListener("change", () => { dire("resultat", ""); if (!titreModifie) $("titre").value = ""; apercu(); });
 $("titre").addEventListener("input", () => { titreModifie = Boolean($("titre").value.trim()); });
 
-function ajouterUnivers() {
-  const nom = $("nouveau").value.replace(/,/g, " ").replace(/\s+/g, " ").trim();
-  if (!nom) { dire("aide", "Écris d'abord le nom de l'univers.", false); return; }
-  const boutons = [...$("univers").children], cle = simple(nom);
-  const pareil = boutons.find((b) => b.textContent === nom || (cle && simple(b.textContent) === cle));
-  if (pareil) {
-    if (pareil.getAttribute("aria-pressed") === "false") pareil.click();
-    dire("aide", "« " + pareil.textContent + " » existe déjà : il est sélectionné.", true);
-  } else {
-    const proche = cle.length > 2 && boutons.find((b) => simple(b.textContent).includes(cle) || cle.includes(simple(b.textContent)));
-    if (proche && confirmer !== nom) {
-      confirmer = nom;
-      dire("aide", "Ça ressemble à « " + proche.textContent + " ». Appuie encore sur Ajouter pour créer « " + nom + " ».", false);
-      return;
-    }
-    ajouterChoix("univers", nom, true);
-    dire("aide", "« " + nom + " » sera créé à l'envoi.", true);
-  }
-  $("nouveau").value = ""; confirmer = "";
-}
-$("ajouter").addEventListener("click", ajouterUnivers);
-$("nouveau").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ajouterUnivers(); } });
-
 // La touche Entrée du clavier ne doit pas envoyer par erreur.
 for (const id of ["lien", "titre"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $(id).blur(); } });
 
@@ -126,13 +100,14 @@ $("formSource").addEventListener("submit", async (e) => {
   if ($("envoyer").disabled) return;
   const lien = extraireLien([$("lien").value]);
   if (!lien) { dire("resultat", "Il manque un lien valable.", false); $("lien").focus(); return; }
-  if (!choisis.univers.size) { dire("resultat", "Choisis au moins un univers.", false); return; }
+  if (univers.occupe()) { dire("resultat", "Attends la fin de la modification des univers.", false); return; }
+  const choix = univers.choix();
+  if (!choix.length) { dire("resultat", "Choisis au moins une sous-branche.", false); return; }
   $("envoyer").disabled = true; dire("resultat", "Envoi en cours…");
   try {
     const r = await api("sources", {
       lien, titre: $("titre").value, note: $("note").value,
-      univers: [...choisis.univers], intentions: [...choisis.intentions],
-      playlists: choisis.univers.has("Musique") ? [...choisis.playlists] : [],
+      choix, intentions: [...choisis.intentions],
     });
     $("finiTitre").textContent = r.titre; lienNotion("finiLien", r.url);
     dire("resultat", ""); montrer("fini"); scrollTo(0, 0);
@@ -152,9 +127,9 @@ $("fermer").addEventListener("click", () => {
 
 $("autre").addEventListener("click", () => {
   clearTimeout(minuteurFermer);
-  for (const id of ["lien", "titre", "note", "nouveau"]) $(id).value = "";
-  for (const zone in choisis) choisis[zone].clear();
-  titreModifie = false; confirmer = "";
+  for (const id of ["lien", "titre", "note"]) $(id).value = "";
+  choisis.intentions.clear(); univers.vider();
+  titreModifie = false;
   for (const id of ["dictee", "aide", "resultat", "aideFermer"]) dire(id, "");
   demarrer();
 });

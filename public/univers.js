@@ -1,0 +1,201 @@
+// Barre des univers, sous-branches et mode Organiser.
+import { cleNom } from "./partage.js";
+import { ICONES, MODELES } from "./modeles.js";
+
+const GENERAL = ""; // l'univers seul, sans sous-branche
+
+export function creerUnivers({ $, api, dire, gererErreur }) {
+  let liste = [], actif = null, mode = "choix", aSupprimer = null, icone = ICONES[0], occupe = false;
+  const choisis = new Map(); // identifiant de l'univers -> sous-branches choisies
+
+  const el = (parent, type, texte, classe) => {
+    const e = document.createElement(type);
+    if (texte) e.textContent = texte;
+    if (classe) e.className = classe;
+    parent.append(e);
+    return e;
+  };
+  const bouton = (parent, texte, action, { classe, nom, presse } = {}) => {
+    const b = el(parent, "button", texte, classe);
+    b.type = "button"; b.disabled = occupe;
+    if (nom) b.setAttribute("aria-label", nom);
+    if (presse !== undefined) b.setAttribute("aria-pressed", String(presse));
+    b.addEventListener("click", action);
+    return b;
+  };
+  function champ(parent, { nom, valeur = "", libelle, action }) {
+    const ligne = el(parent, "div", "", "ajout"), i = el(ligne, "input");
+    i.type = "text"; i.maxLength = 60; i.value = valeur; i.placeholder = nom; i.disabled = occupe;
+    i.setAttribute("aria-label", nom);
+    const valider = () => { const v = i.value.trim(); if (v) action(v); else dire("aide", "Écris d'abord un nom.", false); };
+    i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); valider(); } });
+    bouton(ligne, libelle, valider);
+    return ligne;
+  }
+  const univers = () => liste.find((u) => u.id === actif);
+  const aller = (nouveau) => { mode = nouveau; aSupprimer = null; dire("aide", ""); dessiner(); };
+
+  function basculer(u, branche, oui) {
+    const s = choisis.get(u.id) || new Set();
+    if (oui ?? !s.has(branche)) s.add(branche); else s.delete(branche);
+    if (s.size) choisis.set(u.id, s); else choisis.delete(u.id);
+  }
+
+  // Une seule modification à la fois. En cas d'échec, l'écran garde le dernier état connu.
+  async function modifier(action, reussite) {
+    if (occupe) return;
+    occupe = true; dire("aide", "Enregistrement…"); dessiner();
+    let message = "", ok = true;
+    try { message = (await action()) || reussite || ""; }
+    catch (e) { ok = false; message = null; gererErreur(e, "aide"); }
+    occupe = false; dessiner();
+    if (message !== null) dire("aide", message, message ? ok : undefined);
+  }
+  const remplacer = (u) => { liste = liste.map((x) => (x.id === u.id ? u : x)); };
+
+  const creer = (modele) => modifier(async () => {
+    const { univers: u } = await api("univers", modele);
+    liste.push(u); actif = u.id; mode = "choix";
+    const absentes = modele.branches.length - u.branches.length;
+    return `« ${u.nom} » est créé.` + (absentes ? ` ${absentes} sous-branche(s) existaient déjà ailleurs.` : "");
+  }).then(() => { $("barre").scrollLeft = $("barre").scrollWidth; });
+
+  // Le serveur avance par lots : on redemande jusqu'à la dernière fiche.
+  async function renommer(corps) {
+    let total = 0;
+    for (let tour = 0; tour < 60; tour++) {
+      const r = await api("univers/modifier", corps);
+      total += r.faites;
+      if (!r.reste) { remplacer(r.univers); return total; }
+      dire("aide", `Mise à jour des fiches… (${total})`);
+    }
+    throw new Error("Le renommage n'est pas terminé. Appuie encore sur Renommer pour continuer.");
+  }
+  const compteRendu = (n) => "Renommé." + (n ? ` ${n} fiche(s) mise(s) à jour.` : "");
+
+  function dessinerBarre() {
+    const barre = $("barre"), position = barre.scrollLeft;
+    barre.textContent = ""; barre.hidden = mode === "liste" || mode === "modif";
+    for (const u of liste) {
+      const n = choisis.get(u.id)?.size || 0;
+      const b = bouton(barre, "", () => { actif = u.id; aller("choix"); }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
+      el(b, "span", u.icone).setAttribute("aria-hidden", "true");
+      b.append(u.nom + (n ? ` (${n})` : ""));
+    }
+    const b = bouton(barre, "", () => aller("nouveau"), { presse: mode === "nouveau" });
+    el(b, "span", "+").setAttribute("aria-hidden", "true"); b.append("Nouveau");
+    barre.scrollLeft = position;
+  }
+
+  const panneaux = {
+    choix(p) {
+      const u = univers();
+      if (!u) { el(p, "p", "Appuie sur Nouveau pour créer ton premier univers."); return; }
+      el(p, "h3", u.nom);
+      const zone = el(p, "div", "", "choix");
+      for (const b of [GENERAL, ...u.branches]) {
+        bouton(zone, b || "Général", () => { basculer(u, b); dire("resultat", ""); dessiner(); }, { presse: Boolean(choisis.get(u.id)?.has(b)) });
+      }
+      champ(p, {
+        nom: "Ajouter une sous-branche…", libelle: "Ajouter",
+        action: (nom) => {
+          const deja = u.branches.find((b) => cleNom(b) === cleNom(nom));
+          if (deja) { basculer(u, deja, true); dessiner(); dire("aide", `« ${deja} » existe déjà : elle est sélectionnée.`, true); return; }
+          modifier(async () => {
+            const r = await api("univers/modifier", { action: "ajouter-branche", id: u.id, nom });
+            remplacer(r.univers); basculer(r.univers, r.univers.branches.at(-1), true);
+          }, "Sous-branche ajoutée et sélectionnée.");
+        },
+      });
+    },
+    nouveau(p) {
+      const pris = new Set(liste.map((u) => cleNom(u.nom))), libres = MODELES.filter((m) => !pris.has(cleNom(m.nom)));
+      if (libres.length) {
+        el(p, "h3", "Partir d'un modèle");
+        const zone = el(p, "div", "", "choix");
+        for (const m of libres) bouton(zone, m.icone + " " + m.nom, () => creer(m));
+      }
+      el(p, "h3", "Ou créer le tien");
+      const zone = el(p, "div", "", "choix icones");
+      for (const i of ICONES) bouton(zone, i, () => { const saisi = p.querySelector("input").value; icone = i; dessiner(); $("panneau").querySelector("input").value = saisi; }, { presse: i === icone, nom: "Icône " + i });
+      champ(p, { nom: "Nom de l'univers", libelle: "Créer", action: (nom) => creer({ nom, icone, branches: [] }) });
+    },
+    liste(p) {
+      liste.forEach((u, i) => {
+        const rang = el(p, "div", "", "rang");
+        if (aSupprimer === u.id) {
+          el(rang, "span", `Supprimer « ${u.nom} » ? Tes fiches restent.`);
+          bouton(rang, "Oui", () => modifier(async () => {
+            await api("univers/modifier", { action: "supprimer", id: u.id });
+            liste = liste.filter((x) => x.id !== u.id); choisis.delete(u.id); aSupprimer = null;
+            if (actif === u.id) actif = liste[0]?.id || null;
+          }, "Univers supprimé. Il reste dans la corbeille de Notion."), { classe: "mot danger" });
+          bouton(rang, "Non", () => aller("liste"), { classe: "mot" });
+          return;
+        }
+        el(rang, "span", u.icone + " " + u.nom);
+        const deplacer = (pas) => modifier(async () => {
+          const ordre = [...liste]; [ordre[i], ordre[i + pas]] = [ordre[i + pas], ordre[i]];
+          await api("univers/modifier", { action: "ordonner", ids: ordre.map((x) => x.id) });
+          liste = ordre;
+        });
+        if (i > 0) bouton(rang, "↑", () => deplacer(-1), { nom: "Monter " + u.nom });
+        if (i < liste.length - 1) bouton(rang, "↓", () => deplacer(1), { nom: "Descendre " + u.nom });
+        bouton(rang, "✏️", () => { actif = u.id; aller("modif"); }, { nom: "Modifier " + u.nom });
+        bouton(rang, "🗑️", () => { aSupprimer = u.id; dessiner(); }, { nom: "Supprimer " + u.nom });
+      });
+    },
+    modif(p) {
+      const u = univers();
+      if (!u) return aller("liste");
+      const agir = (corps) => api("univers/modifier", { id: u.id, ...corps });
+      el(p, "h3", "Nom de l'univers");
+      champ(p, { nom: "Nom de l'univers", valeur: u.nom, libelle: "Renommer", action: (nom) => modifier(async () => compteRendu(await renommer({ action: "renommer", id: u.id, nom }))) });
+      el(p, "h3", "Icône");
+      const zone = el(p, "div", "", "choix icones");
+      for (const i of ICONES) bouton(zone, i, () => modifier(async () => remplacer((await agir({ action: "icone", icone: i })).univers), "Icône changée."), { presse: i === u.icone, nom: "Icône " + i });
+      el(p, "h3", "Sous-branches");
+      for (const b of u.branches) {
+        const ligne = champ(p, {
+          nom: "Sous-branche " + b, valeur: b, libelle: "Renommer",
+          action: (nom) => modifier(async () => {
+            const n = await renommer({ action: "renommer-branche", id: u.id, branche: b, nom });
+            if (choisis.get(u.id)?.has(b)) { basculer(u, b, false); basculer(u, univers().branches[u.branches.indexOf(b)], true); }
+            return compteRendu(n);
+          }),
+        });
+        bouton(ligne, "🗑️", () => modifier(async () => {
+          remplacer((await agir({ action: "retirer-branche", branche: b })).univers); basculer(u, b, false);
+        }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b });
+      }
+      bouton(p, "Retour à la liste", () => aller("liste"));
+    },
+  };
+
+  function dessiner() {
+    const gestion = mode === "liste" || mode === "modif";
+    $("organiser").textContent = gestion ? "Terminé" : "Organiser"; $("organiser").disabled = occupe;
+    dessinerBarre();
+    $("panneau").textContent = ""; panneaux[mode]($("panneau"));
+    const resume = liste.filter((u) => choisis.has(u.id)).map((u) => u.nom + " › " + [...choisis.get(u.id)].map((b) => b || "Général").join(", "));
+    dire("selection", resume.length ? "Sélection : " + resume.join(" · ") : "");
+  }
+  $("organiser").addEventListener("click", () => aller(mode === "liste" || mode === "modif" ? "choix" : "liste"));
+
+  return {
+    charger(nouvelle) {
+      liste = nouvelle;
+      for (const [id, s] of [...choisis]) { // garde les choix encore valables après une reconnexion
+        const u = liste.find((x) => x.id === id);
+        for (const b of [...s]) if (!u || (b !== GENERAL && !u.branches.includes(b))) s.delete(b);
+        if (!s.size) choisis.delete(id);
+      }
+      if (!univers()) actif = liste[0]?.id || null;
+      if (!liste.length) mode = "nouveau";
+      dessiner();
+    },
+    choix: () => [...choisis].map(([id, s]) => ({ id, branches: [...s].filter((b) => b !== GENERAL) })),
+    vider() { choisis.clear(); mode = "choix"; dire("aide", ""); },
+    occupe: () => occupe,
+  };
+}

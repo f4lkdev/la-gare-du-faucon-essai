@@ -1,5 +1,6 @@
 // Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
 import { identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
+import { creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
 const VERSION_NOTION = "2026-12-01";
@@ -54,11 +55,11 @@ async function lireCorps(requete) {
 
 // --- Notion ---
 
-async function notion(env, chemin, corps) {
+async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
   let reponse;
   try {
     reponse = await fetch(NOTION + chemin, {
-      method: corps ? "POST" : "GET",
+      method: methode,
       headers: { Authorization: "Bearer " + env.NOTION_TOKEN, "Notion-Version": VERSION_NOTION, "Content-Type": "application/json" },
       body: corps ? JSON.stringify(corps) : undefined,
       signal: AbortSignal.timeout(15000),
@@ -68,12 +69,16 @@ async function notion(env, chemin, corps) {
   const detail = await reponse.json().catch(() => ({}));
   console.error("Notion", reponse.status, detail.code, detail.message);
   if (reponse.status === 401) throw new Refus(502, "La clé Notion est refusée.");
-  if (reponse.status === 404) throw new Refus(502, "La Gare n'a pas accès à la base Sources.");
+  if (reponse.status === 404) {
+    if (chemin.startsWith("/data_sources/" + env.UNIVERS_ID)) throw new Refus(502, "La Gare n'a pas accès à la base Univers. Ajoute-la à la connexion Notion « La Gare ».");
+    if (chemin.startsWith("/data_sources/")) throw new Refus(502, "La Gare n'a pas accès à la base Sources.");
+    throw new Refus(502, "Élément introuvable dans Notion. Rouvre La Gare.");
+  }
   if (reponse.status === 429) throw new Refus(503, "Notion est occupé. Réessaie dans un instant.");
   throw new Refus(502, "Notion a refusé la demande (" + (detail.code || reponse.status) + ").");
 }
 
-const texteBrut = (morceaux) => (morceaux || []).map((m) => m.plain_text || "").join("");
+const univers = creerGestionUnivers({ notion, Refus });
 
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
@@ -112,29 +117,19 @@ function listeDeNoms(valeur, maximum) {
   return [...new Set(noms)];
 }
 
-const enTexte = (t) => (t ? [{ type: "text", text: { content: t } }] : []);
 const enChoix = (noms) => ({ multi_select: noms.map((name) => ({ name })) });
 
 function blocsNote(note) {
   if (!note) return [];
-  const morceaux = [];
-  const lettres = Array.from(note);
-  for (let i = 0; i < lettres.length; i += 900) morceaux.push(lettres.slice(i, i + 900).join(""));
   return [
     { type: "heading_3", heading_3: { rich_text: enTexte("📝 Note de David (au partage)") } },
-    { type: "paragraph", paragraph: { rich_text: morceaux.flatMap(enTexte) } },
+    { type: "paragraph", paragraph: { rich_text: enMorceaux(note) } },
   ];
 }
 
 // --- Demandes de la page ---
 
-async function options(env) {
-  const { properties } = await notion(env, `/data_sources/${env.SOURCES_ID}`);
-  const noms = (colonne) => (properties?.[colonne]?.multi_select?.options || []).map((o) => o.name);
-  const univers = noms("Domaine");
-  if (!univers.includes("Low-tech")) univers.push("Low-tech");
-  return { univers, playlists: noms("Playlist"), intentions: INTENTIONS };
-}
+const options = async (env) => ({ univers: await univers.lister(env), intentions: INTENTIONS });
 
 async function apercu(env, valeur) {
   const lien = verifierLien(valeur);
@@ -146,14 +141,12 @@ async function apercu(env, valeur) {
 async function envoyer(env, corps) {
   const lien = verifierLien(corps.lien);
   const { plateforme, video } = identifier(lien);
-  const univers = listeDeNoms(corps.univers, 10);
-  if (!univers.length) throw new Refus(400, "Choisis au moins un univers.");
-  const playlists = listeDeNoms(corps.playlists, 10);
   const intentions = listeDeNoms(corps.intentions, INTENTIONS.length);
   if (intentions.some((i) => !INTENTIONS.includes(i))) throw new Refus(400, "Intention inconnue.");
   const note = typeof corps.note === "string" ? corps.note.trim() : "";
   if (note.length > 10000) throw new Refus(400, "La note est trop longue.");
 
+  const { domaines, playlists } = await univers.classer(env, corps.choix);
   const [doublon, infos] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video)]);
   if (doublon) return json({ erreur: "Cette source est déjà dans Notion.", doublon }, 409);
 
@@ -167,7 +160,7 @@ async function envoyer(env, corps) {
       Plateforme: { select: { name: plateforme } },
       "ID source": { rich_text: enTexte(video) },
       "Chaîne / auteur": { rich_text: enTexte(infos.chaine) },
-      Domaine: enChoix(univers),
+      Domaine: enChoix(domaines),
       "Étiquettes": enChoix(intentions),
       Playlist: enChoix(playlists),
     },
@@ -187,13 +180,15 @@ async function connecter(requete, env) {
 async function repondre(requete, env) {
   const url = new URL(requete.url);
   const route = requete.method + " " + url.pathname;
-  if (!env.NOTION_TOKEN || !env.SOURCES_ID) throw new Refus(500, "Configuration : il manque NOTION_TOKEN ou SOURCES_ID dans Cloudflare.");
+  if (!env.NOTION_TOKEN || !env.SOURCES_ID || !env.UNIVERS_ID) throw new Refus(500, "Configuration : il manque NOTION_TOKEN, SOURCES_ID ou UNIVERS_ID dans Cloudflare.");
   const codeAssezLong = (env.CODE_ACCES || "").length >= 24;
   if (!codeAssezLong) throw new Refus(500, "Configuration : CODE_ACCES manque ou fait moins de 24 caractères.");
   if (route === "POST /api/connexion") return connecter(requete, env);
   if (!(await sessionValide(requete, env.CODE_ACCES))) throw new Refus(401, "Connexion nécessaire.");
   if (route === "GET /api/options") return json(await options(env));
   if (route === "GET /api/apercu") return json(await apercu(env, url.searchParams.get("lien")));
+  if (route === "POST /api/univers") return json(await univers.creer(env, await lireCorps(requete)), 201);
+  if (route === "POST /api/univers/modifier") return json(await univers.modifier(env, await lireCorps(requete)));
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
   throw new Refus(404, "Adresse inconnue.");
 }

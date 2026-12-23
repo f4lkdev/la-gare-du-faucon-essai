@@ -1,10 +1,12 @@
-# La Gare (0.2.2)
+# La Gare (0.3.0)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
 ## Fonctionnement
 
 - `public/` : la page installable. Elle ne contient aucune clé.
+- `public/univers.js` : la barre des univers et le mode Organiser.
+- `src/univers.js` : lecture et modification de la base « Univers ».
 - `src/worker.js` : le serveur Cloudflare Workers. Il garde la clé Notion et vérifie le code d'accès.
 - `test/` : les tests (`npm test`), sans appel réel à Notion.
 
@@ -14,7 +16,7 @@ Mini-appli Android de David : partager un lien, choisir ses univers, dicter une 
 
 | Nom | Contenu |
 | --- | --- |
-| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée à la base Sources |
+| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources et Univers |
 | `CODE_ACCES` | Code long créé dans Bitwarden (24 caractères minimum) |
 
 Changer `CODE_ACCES` déconnecte tous les appareils.
@@ -22,7 +24,9 @@ Changer `CODE_ACCES` déconnecte tous les appareils.
 ## Règles
 
 - Une source déjà présente est signalée, jamais ajoutée en double.
-- L'appli crée des fiches. Elle ne modifie et ne supprime aucune fiche.
+- L'appli crée des fiches et n'en supprime aucune. Une seule modification est possible : renommer un univers ou une sous-branche remplace l'ancienne étiquette sur les fiches concernées.
+- Supprimer un univers le met à la corbeille de Notion. Les fiches gardent leurs étiquettes.
+- Un même nom ne sert qu'une fois, pour qu'un renommage ne touche que les bonnes fiches.
 - Tout changement est relu par une autre IA avant mise en service.
 
 ## Prévu

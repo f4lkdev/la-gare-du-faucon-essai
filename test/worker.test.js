@@ -1,23 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.js";
-import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien } from "../public/partage.js";
+import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien, cleNom } from "../public/partage.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test", ID = "LfvnZT51H8M";
-const env = { NOTION_TOKEN: "jeton-factice", CODE_ACCES: CODE, SOURCES_ID: "base", ASSETS: { fetch: async () => new Response("page") } };
-let appels = [], existants = [], statutNotion = 200;
+const env = { NOTION_TOKEN: "jeton-factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS: { fetch: async () => new Response("page") } };
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+const brut = (rt) => (rt || []).map((m) => ({ ...m, plain_text: m.text?.content ?? m.plain_text }));
+const texte = (t) => [{ plain_text: t }];
+const unUnivers = (n, nom, branches, role) => ({ id: id(n), parent: { data_source_id: "univers" }, properties: { Nom: { title: texte(nom) }, "Icône": { rich_text: texte("⭐") }, Ordre: { number: n }, "Sous-branches": { rich_text: texte(branches.join("\n")) }, "Rôle": { select: role ? { name: role } : null } } });
+const fiche = (n, domaines, playlists = []) => ({ id: id(n), parent: { data_source_id: "base" }, properties: { Domaine: { multi_select: domaines.map((name) => ({ name })) }, Playlist: { multi_select: playlists.map((name) => ({ name })) } } });
+let appels = [], existants = [], statutNotion = 200, pages = [], suite = 100;
+const depart = () => [unUnivers(1, "Playlist", ["House", "Techno"], "Playlist"), unUnivers(2, "Création musicale", ["VST", "Guitare"]), unUnivers(3, "Nature", ["Low-tech", "Jardin"])];
+
+// Petit Notion en mémoire : assez fidèle pour vérifier les filtres, les lots et les modifications.
 globalThis.fetch = async (url, o = {}) => {
-  url = String(url); appels.push({ url, ...o, corps: o.body && JSON.parse(o.body) });
+  url = String(url); const corps = o.body && JSON.parse(o.body); appels.push({ url, ...o, corps });
   if (url.startsWith("https://www.youtube.com/oembed")) return Response.json({ title: "Titre #shorts YouTube", author_name: "Chaîne" });
   if (statutNotion !== 200) return Response.json({ code: "x", message: "secret interne" }, { status: statutNotion });
-  if (url.endsWith("/query")) {
-    // Comme Notion : le filtre doit correspondre au type de la colonne.
-    const types = { URL: "url", "ID source": "rich_text" };
-    const juste = appels.at(-1).corps.filter.or.every((f) => f[types[f.property]]?.equals);
-    return juste ? Response.json({ results: existants }) : Response.json({ code: "validation_error", message: "filtre" }, { status: 400 });
+  const faux = (m) => Response.json({ code: "validation_error", message: m }, { status: 400 });
+  if (url.endsWith("/univers/query")) return Response.json({ results: pages.filter((p) => p.parent.data_source_id === "univers" && !p.in_trash) });
+  if (url.endsWith("/base/query")) {
+    if (corps.filter.or) {
+      const types = { URL: "url", "ID source": "rich_text" };
+      return corps.filter.or.every((f) => f[types[f.property]]?.equals) ? Response.json({ results: existants }) : faux("filtre");
+    }
+    const { property, multi_select } = corps.filter;
+    if (!multi_select?.contains) return faux("filtre");
+    const t = pages.filter((p) => p.parent.data_source_id === "base" && p.properties[property].multi_select.some((x) => x.name === multi_select.contains));
+    return Response.json({ results: structuredClone(t.slice(0, corps.page_size)), has_more: t.length > corps.page_size });
   }
-  if (url.endsWith("/pages")) return Response.json({ url: "https://www.notion.so/nouvelle" });
-  return Response.json({ properties: { Domaine: { multi_select: { options: [{ name: "Musique" }] } }, Playlist: { multi_select: { options: [{ name: "House" }] } } } });
+  if (url.endsWith("/pages") && o.method === "POST") {
+    const p = { id: id(++suite), url: "https://www.notion.so/nouvelle", parent: corps.parent, properties: structuredClone(corps.properties) };
+    for (const v of Object.values(p.properties)) for (const t of ["title", "rich_text"]) if (v[t]) v[t] = brut(v[t]);
+    pages.push(p); return Response.json(p);
+  }
+  const p = pages.find((x) => url.endsWith("/pages/" + x.id));
+  if (!p) return Response.json({ code: "object_not_found" }, { status: 404 });
+  if (o.method === "PATCH") {
+    if (corps.in_trash) p.in_trash = true;
+    for (const [k, v] of Object.entries(corps.properties || {})) p.properties[k] = v.title ? { title: brut(v.title) } : v.rich_text ? { rich_text: brut(v.rich_text) } : v;
+  }
+  return Response.json(structuredClone(p));
 };
 const appel = (chemin, { corps, cookie, origine = BASE, methode } = {}) => worker.fetch(new Request(BASE + chemin, {
   method: methode || (corps === undefined ? "GET" : "POST"),
@@ -25,10 +49,14 @@ const appel = (chemin, { corps, cookie, origine = BASE, methode } = {}) => worke
   body: corps === undefined ? undefined : typeof corps === "string" ? corps : JSON.stringify(corps),
 }), env);
 const connexion = async () => (await appel("/api/connexion", { corps: { code: CODE } })).headers.get("Set-Cookie").split(";")[0];
-test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; });
+test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; pages = depart(); suite = 100; });
+const creations = () => appels.filter((a) => a.url.endsWith("/pages") && a.method === "POST");
+const modif = async (corps, cookie) => { const r = await appel("/api/univers/modifier", { cookie: cookie || await connexion(), corps }); return { statut: r.status, ...(await r.json()) }; };
+const noms = (n, col = "Domaine") => pages.find((p) => p.id === id(n)).properties[col].multi_select.map((o) => o.name);
+const CHOIX = [{ id: id(2), branches: ["VST"] }];
 
 test("sans connexion, tout est refusé et Notion n'est jamais appelé", async () => {
-  for (const [c, o] of [["/api/options"], ["/api/apercu?lien=https://a.fr"], ["/api/sources", { corps: { lien: "https://a.fr", univers: ["A"] } }]]) assert.equal((await appel(c, o)).status, 401);
+  for (const [c, o] of [["/api/options"], ["/api/apercu?lien=https://a.fr"], ["/api/sources", { corps: { lien: "https://a.fr", choix: CHOIX } }], ["/api/univers", { corps: { nom: "A" } }], ["/api/univers/modifier", { corps: { action: "supprimer", id: id(1) } }]]) assert.equal((await appel(c, o)).status, 401);
   for (const cookie of ["__Host-gare=9999999999." + "0".repeat(64), "__Host-gare=x", "__Host-gare="]) assert.equal((await appel("/api/options", { cookie })).status, 401);
   assert.equal(appels.length, 0);
 });
@@ -50,7 +78,7 @@ test("autre site, corps illisible ou trop long refusés", async () => {
 });
 test("envoi complet : fiche correcte dans Sources", async () => {
   const cookie = await connexion();
-  const r = await appel("/api/sources", { cookie, corps: { lien: `https://youtube.com/shorts/${ID}?is=abc`, titre: "Mon titre", univers: ["Musique", "Low-tech", "Musique"], intentions: ["À étudier"], playlists: ["House"], note: "n".repeat(2500) } });
+  const r = await appel("/api/sources", { cookie, corps: { lien: `https://youtube.com/shorts/${ID}?is=abc`, titre: "Mon titre", choix: [{ id: id(1), branches: ["House"] }, { id: id(3), branches: ["Low-tech"] }], intentions: ["À étudier"], note: "n".repeat(2500) } });
   assert.equal(r.status, 201);
   const { corps, headers } = appels.find((a) => a.url.endsWith("/pages"));
   assert.equal(headers["Notion-Version"], "2026-12-01");
@@ -60,31 +88,34 @@ test("envoi complet : fiche correcte dans Sources", async () => {
   assert.equal(p.URL.url, `https://youtube.com/shorts/${ID}`);
   assert.equal(p.Statut.select.name, "À traiter"); assert.equal(p.Plateforme.select.name, "YouTube");
   assert.equal(p["ID source"].rich_text[0].text.content, ID); assert.equal(p["Chaîne / auteur"].rich_text[0].text.content, "Chaîne");
-  assert.deepEqual(p.Domaine.multi_select, [{ name: "Musique" }, { name: "Low-tech" }]);
+  assert.deepEqual(p.Domaine.multi_select, [{ name: "Playlist" }, { name: "Nature" }, { name: "Low-tech" }]);
   assert.deepEqual(p["Étiquettes"].multi_select, [{ name: "À étudier" }]); assert.deepEqual(p.Playlist.multi_select, [{ name: "House" }]);
   const note = corps.children[1].paragraph.rich_text;
   assert.ok(note.every((m) => m.text.content.length <= 2000)); assert.equal(note.map((m) => m.text.content).join("").length, 2500);
 });
 test("titre vide : celui de YouTube ; sans note : corps vide", async () => {
-  await appel("/api/sources", { cookie: await connexion(), corps: { lien: "https://youtu.be/" + ID, univers: ["A"] } });
+  await appel("/api/sources", { cookie: await connexion(), corps: { lien: "https://youtu.be/" + ID, choix: CHOIX } });
   const { corps } = appels.find((a) => a.url.endsWith("/pages"));
   assert.equal(corps.properties.Titre.title[0].text.content, "Titre YouTube"); assert.deepEqual(corps.children, []);
 });
 test("doublon : signalé et rien n'est créé", async () => {
   existants = [{ url: "https://www.notion.so/ancienne", properties: { Titre: { title: [{ plain_text: "ECC" }] }, Statut: { select: { name: "Référence" } } } }];
   const cookie = await connexion();
-  const r = await appel("/api/sources", { cookie, corps: { lien: "https://youtu.be/" + ID, univers: ["A"] } });
+  const r = await appel("/api/sources", { cookie, corps: { lien: "https://youtu.be/" + ID, choix: CHOIX } });
   assert.equal(r.status, 409); assert.equal((await r.json()).doublon.titre, "ECC");
-  assert.ok(!appels.some((a) => a.url.endsWith("/pages")));
+  assert.equal(creations().length, 0);
   assert.ok(appels.find((a) => a.url.endsWith("/query")).corps.filter.or.some((f) => f.property === "ID source" && f.rich_text.equals === ID));
   assert.equal((await (await appel("/api/apercu?lien=https://youtu.be/" + ID, { cookie })).json()).doublon.statut, "Référence");
 });
 test("données invalides refusées sans rien créer", async () => {
   const cookie = await connexion(), lien = "https://a.fr";
-  for (const corps of [{ lien, univers: [] }, { lien }, { lien: "javascript:alert(1)", univers: ["A"] }, { lien: "ftp://a.fr", univers: ["A"] }, { lien: 3, univers: ["A"] }, { lien, univers: "A" }, { lien, univers: [","] }, { lien, univers: ["x".repeat(61)] }, { lien, univers: ["A"], intentions: ["Supprimer"] }]) {
+  for (const corps of [{ lien, choix: [] }, { lien }, { lien, choix: "A" }, { lien, choix: [null] }, { lien, choix: [{ id: "../users", branches: [] }] }, { lien, choix: [...CHOIX, ...CHOIX] }, { lien: "javascript:alert(1)", choix: CHOIX }, { lien: "ftp://a.fr", choix: CHOIX }, { lien: 3, choix: CHOIX }, { lien, choix: CHOIX, intentions: ["Supprimer"] }]) {
     assert.equal((await appel("/api/sources", { cookie, corps })).status, 400, JSON.stringify(corps));
   }
-  assert.ok(!appels.some((a) => a.url.endsWith("/pages")));
+  assert.equal((await appel("/api/sources", { cookie, corps: { lien, choix: [{ id: id(2), branches: ["Inconnue"] }] } })).status, 409);
+  pages.push(fiche(50, ["VST"]));
+  assert.equal((await appel("/api/sources", { cookie, corps: { lien, choix: [{ id: id(50), branches: [] }] } })).status, 404);
+  assert.equal(creations().length, 0);
 });
 test("panne Notion : message clair, aucun détail interne ni clé", async () => {
   const cookie = await connexion(), journal = console.error; console.error = () => {};
@@ -96,7 +127,7 @@ test("panne Notion : message clair, aucun détail interne ni clé", async () => 
   } finally { console.error = journal; }
 });
 test("configuration absente ou code trop court : refus", async () => {
-  for (const e of [{ ...env, CODE_ACCES: "" }, { ...env, CODE_ACCES: "court" }, { ...env, NOTION_TOKEN: undefined }]) assert.equal((await worker.fetch(new Request(BASE + "/api/options"), e)).status, 500);
+  for (const e of [{ ...env, CODE_ACCES: "" }, { ...env, CODE_ACCES: "court" }, { ...env, NOTION_TOKEN: undefined }, { ...env, UNIVERS_ID: undefined }]) assert.equal((await worker.fetch(new Request(BASE + "/api/options"), e)).status, 500);
 });
 test("liens et titres", () => {
   assert.deepEqual(lirePartage("?" + new URLSearchParams({ title: "72 agents #shorts // à voir", text: `https://youtube.com/shorts/${ID}?is=x` })), { recu: true, titre: "72 agents // à voir", lien: `https://youtube.com/shorts/${ID}?is=x` });
@@ -105,4 +136,79 @@ test("liens et titres", () => {
   assert.equal(simplifierLien("https://a.fr/p?id=2&utm_source=x&fbclid=1#h"), "https://a.fr/p?id=2");
   assert.equal(extraireLien(["voir (https://a.fr/b)."]), "https://a.fr/b"); assert.equal(extraireLien(["https://a.fr/b_(c)"]), "https://a.fr/b_(c)");
   assert.equal(identifier(`https://youtube.com.pirate.test/watch?v=${ID}`).video, "");
+});
+
+test("options : univers dans l'ordre, avec leurs sous-branches", async () => {
+  pages[0].properties.Ordre.number = 9;
+  const o = await (await appel("/api/options", { cookie: await connexion() })).json();
+  assert.deepEqual(o.univers.map((u) => u.nom), ["Création musicale", "Nature", "Playlist"]);
+  assert.deepEqual(o.univers[0], { id: id(2), nom: "Création musicale", icone: "⭐", branches: ["VST", "Guitare"], playlist: false });
+  assert.ok(o.intentions.includes("À étudier"));
+});
+test("Général : l'univers seul", async () => {
+  await appel("/api/sources", { cookie: await connexion(), corps: { lien: "https://a.fr", choix: [{ id: id(2), branches: [] }] } });
+  assert.deepEqual(creations()[0].corps.properties.Domaine.multi_select, [{ name: "Création musicale" }]);
+});
+test("créer un univers : modèle, nom pris, icône et nom refusés", async () => {
+  const cookie = await connexion(), creer = (corps) => appel("/api/univers", { cookie, corps });
+  const r = await creer({ nom: "Sport, collectif", icone: "⚽", branches: ["Exercices", "jardin"] });
+  assert.equal(r.status, 201);
+  assert.deepEqual((await r.json()).univers, { id: id(101), nom: "Sport collectif", icone: "⚽", branches: ["Exercices"], playlist: false });
+  assert.equal(creations()[0].corps.properties.Ordre.number, 4);
+  for (const nom of ["nature", "VST", "low tech"]) assert.equal((await creer({ nom, icone: "⭐" })).status, 409, nom);
+  for (const c of [{ nom: "", icone: "⭐" }, { nom: "General", icone: "⭐" }, { nom: "x".repeat(61), icone: "⭐" }, { nom: "Ok", icone: "<b>" }, { nom: "Ok", icone: "⭐", branches: "a" }, { nom: "Ok", icone: "⭐", branches: [3] }]) assert.equal((await creer(c)).status, 400, JSON.stringify(c));
+  assert.equal(creations().length, 1);
+});
+test("sous-branches : ajouter, retirer, noms déjà pris", async () => {
+  assert.deepEqual((await modif({ action: "ajouter-branche", id: id(2), nom: "Batterie" })).univers.branches, ["VST", "Guitare", "Batterie"]);
+  assert.equal((await modif({ action: "ajouter-branche", id: id(2), nom: "JARDIN" })).statut, 409);
+  assert.equal((await modif({ action: "ajouter-branche", id: id(1), nom: "Guitare" })).statut, 200, "Playlist a sa propre colonne");
+  pages.push(fiche(50, ["Création musicale", "VST"]));
+  assert.deepEqual((await modif({ action: "retirer-branche", id: id(2), branche: "VST" })).univers.branches, ["Guitare", "Batterie"]);
+  assert.deepEqual(noms(50), ["Création musicale", "VST"], "la fiche garde son classement");
+});
+test("renommer : seules les bonnes fiches changent, par lots", async () => {
+  for (let i = 0; i < 60; i++) pages.push(fiche(200 + i, ["Création musicale", "VST"], ["House"]));
+  pages.push(fiche(300, ["Nature", "Jardin"], ["House"]));
+  const cookie = await connexion(), corps = { action: "renommer-branche", id: id(2), branche: "VST", nom: "Plugins" };
+  let r, tours = 0;
+  do {
+    const avant = appels.length; r = await modif(corps, cookie); tours++;
+    assert.ok(appels.length - avant < 45, "sous la limite de Cloudflare");
+  } while (r.reste);
+  assert.equal(tours, 3); assert.deepEqual(r.univers.branches, ["Plugins", "Guitare"]);
+  for (let i = 0; i < 60; i++) { assert.deepEqual(noms(200 + i), ["Création musicale", "Plugins"]); assert.deepEqual(noms(200 + i, "Playlist"), ["House"]); }
+  assert.deepEqual(noms(300), ["Nature", "Jardin"]);
+  while ((await modif({ action: "renommer-branche", id: id(1), branche: "House", nom: "House 90s" }, cookie)).reste);
+  assert.deepEqual(noms(300, "Playlist"), ["House 90s"]); assert.deepEqual(noms(300), ["Nature", "Jardin"]);
+  assert.equal((await modif({ action: "renommer", id: id(3), nom: "Terre" }, cookie)).univers.nom, "Terre");
+  assert.deepEqual(noms(300), ["Terre", "Jardin"]);
+});
+test("renommer : refus sans rien modifier", async () => {
+  pages.push(fiche(50, ["Création musicale", "VST"]));
+  for (const [c, s] of [[{ branche: "VST", nom: "vst" }, 400], [{ branche: "VST", nom: "Jardin" }, 409], [{ branche: "VST", nom: "Guitare" }, 409], [{ branche: "Absente", nom: "X" }, 404], [{ branche: "VST", nom: " " }, 400]]) assert.equal((await modif({ action: "renommer-branche", id: id(2), ...c })).statut, s, JSON.stringify(c));
+  assert.ok(!appels.some((a) => a.method === "PATCH"));
+});
+test("supprimer : corbeille, et les fiches ne bougent pas", async () => {
+  pages.push(fiche(50, ["Nature", "Jardin"]));
+  assert.equal((await modif({ action: "supprimer", id: id(3) })).supprime, true);
+  assert.deepEqual(appels.filter((a) => a.method === "PATCH").map((a) => a.corps), [{ in_trash: true }]);
+  assert.deepEqual(noms(50), ["Nature", "Jardin"]);
+  assert.equal((await modif({ action: "supprimer", id: id(3) })).statut, 404);
+});
+test("impossible de toucher à une fiche en la faisant passer pour un univers", async () => {
+  pages.push(fiche(50, ["Nature"]));
+  for (const action of ["supprimer", "renommer", "icone", "ajouter-branche"]) assert.equal((await modif({ action, id: id(50), nom: "X", icone: "⭐" })).statut, 404);
+  assert.equal((await modif({ action: "supprimer", id: "../databases/x" })).statut, 400);
+  assert.equal((await modif({ action: "effacer-tout", id: id(1) })).statut, 400);
+  assert.ok(!appels.some((a) => a.method === "PATCH"));
+});
+test("ordre : seuls les univers déplacés sont modifiés", async () => {
+  assert.equal((await modif({ action: "ordonner", ids: [id(2), id(1), id(3)] })).ok, true);
+  assert.equal(appels.filter((a) => a.method === "PATCH").length, 2);
+  for (const ids of [[id(1)], [id(1), id(1), id(3)], [id(1), id(2), id(9)], "x"]) assert.equal((await modif({ action: "ordonner", ids })).statut, 409);
+});
+test("comparaison des noms", () => {
+  assert.equal(cleNom("Low-Tech"), cleNom("low tech")); assert.equal(cleNom("Électronique"), "electronique");
+  assert.notEqual(cleNom("🎧"), cleNom("🎹")); assert.notEqual(cleNom("日本"), cleNom("中国"));
 });

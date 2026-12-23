@@ -12,6 +12,7 @@
   },
   // Secrets à saisir dans le tableau de bord Cloudflare, jamais ici : NOTION_TOKEN et CODE_ACCES
   "vars": {
-    "SOURCES_ID": "42d21fb6-5d36-818c-b9fa-000b7307ee14"
+    "SOURCES_ID": "42d21fb6-5d36-818c-b9fa-000b7307ee14",
+    "UNIVERS_ID": "43f21fb6-5d36-8135-a4a7-000b1f556792"
   }
 }

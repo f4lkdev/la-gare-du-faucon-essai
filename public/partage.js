@@ -64,3 +64,9 @@ export function lirePartage(recherche) {
   const titre = p.get("title") || "", texte = p.get("text") || "", url = p.get("url") || "";
   return { recu: Boolean(titre || texte || url), titre: nettoyerTitre(titre), lien: extraireLien([url, texte, titre]) };
 }
+
+// Compare deux noms sans tenir compte des accents, des majuscules et de la ponctuation.
+export function cleNom(nom) {
+  const texte = String(nom || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return texte.replace(/[^\p{L}\p{N}]+/gu, " ").trim() || texte.trim();
+}
