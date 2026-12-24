@@ -49,7 +49,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   // Organiser est un écran à part : le bouton Retour du téléphone fonctionne aussi.
   const ouvrir = (nouveau) => { history.pushState({ gare: nouveau }, ""); aller(nouveau); };
   let ensuite = null; // écran demandé en quittant Organiser, au lieu du choix habituel
-  const quitterVers = (nouveau) => { ensuite = nouveau; history.back(); };
+  const quitterVers = (nouveau) => { if (ensuite) return; ensuite = nouveau; history.back(); }; // un double appui ne recule qu'une fois
   addEventListener("popstate", (e) => { const cible = ensuite || e.state?.gare || "choix"; ensuite = null; if (enGestion() || cible !== "choix") aller(cible); });
 
   function basculer(u, branche, oui) {
