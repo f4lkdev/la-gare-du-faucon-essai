@@ -1,9 +1,10 @@
 // Accueil : tuiles et widgets, dans l'ordre choisi par David. Le réglage reste sur l'appareil.
 import { estRegle, euros } from "./achats/suivi.js";
 import { installerDictee } from "./dictee.js";
+import { installerGlisser } from "./glisser.js";
 import { dessinerIcone } from "./icones.js";
 import { adresseMiniature } from "./partage.js";
-import { absents, ajouter, BLOCS, changerTaille, choisirFiche, deplacer, estUnivers, lireReglage, prochainTrajet, reglable, retirer, trier, universDe } from "./reglage-accueil.js";
+import { absents, ajouter, BLOCS, changerTaille, choisirFiche, deplacer, estUnivers, lireReglage, ordonner, prochainTrajet, reglable, retirer, trier, universDe } from "./reglage-accueil.js";
 
 const CLE = "gare-accueil-1", BROUILLON = "gare-saisie", FRAICHEUR = 60000;
 const lireStock = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
@@ -120,21 +121,21 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     dictee = installerDictee({ bouton: micro, champ: zone, dire });
     const toit = document.createElementNS("http://www.w3.org/2000/svg", "svg"), trace = document.createElementNS("http://www.w3.org/2000/svg", "path");
     toit.setAttribute("viewBox", "0 0 404 34"); toit.setAttribute("class", "toit"); toit.setAttribute("aria-hidden", "true"); trace.setAttribute("d", "M202 0 404 34H0Z"); toit.append(trace);
-    const bloc = el("section", { classe: "bloc facade" + (brouillon ? " rempli" : "") }, toit, el("div", { classe: "note" }, zone, micro), el("div", { classe: "socle" }), aide, valider);
+    const bloc = el("section", { classe: "bloc facade" + (brouillon ? " rempli" : ""), "data-bloc": "saisie" }, toit, el("div", { classe: "note" }, zone, micro), el("div", { classe: "socle" }), aide, valider);
     dire(...etatSaisie);
     return bloc;
   }
-  const tuile = (id, action = () => ouvrir(id)) => bouton([dessinerIcone(iconeDe(id)), el("span", {}, nomDe(id))], action, { classe: "tuile" });
+  const tuile = (id, action = () => ouvrir(id)) => bouton([dessinerIcone(iconeDe(id)), el("span", {}, nomDe(id))], action, { classe: "tuile", "data-bloc": id });
   function widget(id) {
     const tete = el("div", { classe: "entete" }, el("h2", {}, nomDe(id)));
     if (id === "univers") {
-      const liste = univers();
-      return el("section", { classe: "bloc" }, tete, liste.length ? el("div", { classe: "tuiles" }, liste.map((u) => tuile("u:" + u.id))) : el("p", { classe: "doux" }, "Aucun univers. Ajoutes-en un depuis Liens."));
+      const liste = ordonner(univers().map((u) => ({ id: "u:" + u.id })), blocs.find((b) => b.id === id).ordre || []); // ordre choisi sur cet appareil
+      return el("section", { classe: "bloc", "data-bloc": id }, tete, liste.length ? el("div", { classe: "tuiles" }, liste.map((u) => tuile(u.id))) : el("p", { classe: "doux" }, "Aucun univers. Ajoutes-en un depuis Liens."));
     }
     const corps = el("div", { classe: "corps", "data-corps": id });
     tete.append(bouton("Ouvrir", () => ouvrir(id), { "aria-label": "Ouvrir " + nomDe(id) }));
     remplir(id, corps);
-    return el("section", { classe: "bloc garni" }, tete, corps);
+    return el("section", { classe: "bloc garni", "data-bloc": id }, tete, corps);
   }
 
   function dessinerAccueil() {
@@ -156,7 +157,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     // Les blocs cachés (univers supprimés) sont oubliés dès qu'on change l'ordre.
     const rangs = liste.map(({ id, taille }, i) => el("div", { classe: "rang reglage" }, dessinerIcone(iconeDe(id)),
       el("span", {}, nomDe(id), reglable(id) && el("span", { classe: "tailles", role: "group", "aria-label": "Taille de " + nomDe(id) },
-        [["tuile", "Tuile"], ["widget", "Widget"]].map(([t, nom]) => bouton(nom, () => changer(changerTaille(liste, id, t), id + t), { "aria-pressed": String(t === taille), "data-geste": id + t })))),
+        [["tuile", "Icône"], ["widget", "Widget"]].map(([t, nom]) => bouton(nom, () => changer(changerTaille(liste, id, t), id + t), { "aria-pressed": String(t === taille), "data-geste": id + t })))),
       i > 0 && geste(id + "haut", "Monter " + nomDe(id), "haut", () => changer(deplacer(liste, id, -1), id + "haut")),
       i < liste.length - 1 && geste(id + "bas", "Descendre " + nomDe(id), "bas", () => changer(deplacer(liste, id, 1), id + "bas")),
       geste(id + "retirer", "Retirer " + nomDe(id), "moins", () => changer(retirer(liste, id)))));
@@ -164,7 +165,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     $("accueilBlocs").className = "";
     $("accueilBlocs").replaceChildren(...[
       el("div", { classe: "entete" }, el("h2", {}, "Personnaliser l'accueil"), bouton("Terminé", () => aller("accueil"))),
-      el("p", { classe: "conseil" }, "Une tuile ouvre le module. Un widget montre aussi son contenu. Le réglage vaut pour cet appareil."),
+      el("p", { classe: "conseil" }, "Sur l'accueil, reste appuyé sur une icône ou un titre pour le déplacer. Une icône ouvre le module. Un widget montre aussi son contenu. Le réglage vaut pour cet appareil."),
       ...rangs,
       libres.length && el("h2", { classe: "titreAjout" }, "Ajouter"),
       libres.length && el("div", { classe: "choix" }, libres.map((id) => bouton([dessinerIcone(iconeDe(id)), nomDe(id)], () => changer(ajouter(liste, id)), { "aria-label": "Ajouter " + nomDe(id) }))),
@@ -173,6 +174,12 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     const retrouver = focus && ($("accueilBlocs").querySelector(`[data-geste="${CSS.escape(focus)}"]`) || $("accueilBlocs").querySelector(`[data-geste="${CSS.escape(focus.replace(/haut$|bas$/, (x) => (x === "haut" ? "bas" : "haut")))}"]`));
     if (retrouver) retrouver.focus();
   }
+
+  // Appui long sur l'accueil. L'écran est déjà dans le bon ordre : il suffit de le garder.
+  installerGlisser($("accueilBlocs"), (zone, ids) => {
+    if (zone === $("accueilBlocs")) garder(ordonner(blocs, ids));
+    else garder(blocs.map((b) => (b.id === "univers" ? { ...b, ordre: ids } : b)));
+  });
 
   return {
     afficher(etape) {

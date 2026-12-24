@@ -30,7 +30,9 @@ export function lireReglage(brut) {
     const id = String(b?.id || ""), tailles = taillesDe(id);
     if (!tailles.length || vus.has(id)) return [];
     vus.add(id);
-    return [{ id, taille: tailles.includes(b.taille) ? b.taille : tailles[0] }];
+    const bloc = { id, taille: tailles.includes(b.taille) ? b.taille : tailles[0] };
+    if (id === "univers" && Array.isArray(b.ordre)) bloc.ordre = b.ordre.filter((u) => typeof u === "string" && estUnivers(u));
+    return [bloc];
   });
 }
 export const absents = (blocs) => Object.keys(BLOCS).filter((id) => !blocs.some((b) => b.id === id));
@@ -42,6 +44,8 @@ export function deplacer(blocs, id, pas) {
   [ordre[i], ordre[j]] = [ordre[j], ordre[i]];
   return ordre;
 }
+// Range selon une liste d'identifiants. Ce qui n'y est pas (univers ajouté depuis, bloc caché) suit, sans être perdu.
+export const ordonner = (liste, ids) => [...ids.flatMap((id) => liste.find((b) => b.id === id) || []), ...liste.filter((b) => !ids.includes(b.id))];
 export const changerTaille = (blocs, id, taille) => blocs.map((b) => (b.id === id && taillesDe(id).includes(taille) ? { ...b, taille } : b));
 
 // Un seul champ : un lien part vers le rangement, avec le reste du texte en note. Sans lien, tout est une note.

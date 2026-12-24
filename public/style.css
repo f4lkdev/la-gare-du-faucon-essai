@@ -116,9 +116,12 @@ main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #b
 
 /* Accueil : tuiles et widgets */
 .en-accueil > :is(#hall, #fini, #formSource, #onglets) { display:none !important; } main.en-accueil { padding-bottom:24px !important; }
-.tuiles { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; } #accueilBlocs > .bloc { grid-column:1/-1; min-width:0; }
-.tuile { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:10px; min-height:92px; padding:12px 10px; text-align:left; line-height:1.15; background:var(--salle); border-color:transparent; }
-.tuile span { max-width:100%; font-size:15px; overflow-wrap:break-word; hyphens:auto; } .tuile .icone { width:28px; height:28px; color:var(--accent); }
+.tuiles { position:relative; display:grid; grid-template-columns:repeat(auto-fill, minmax(80px, 1fr)); gap:14px 6px; } #accueilBlocs > .bloc { grid-column:1/-1; min-width:0; }
+.tuile { display:flex; flex-direction:column; align-items:center; gap:7px; padding:4px 0; border:0; line-height:1.15; }
+.tuile span { max-width:100%; font-size:14px; overflow-wrap:break-word; hyphens:auto; } .tuile .icone { flex:none; box-sizing:border-box; width:60px; height:60px; padding:15px; color:var(--surChoix); background:var(--choix); border-radius:18px; } .tuile[data-bloc^="u:"] .icone { color:var(--surToit); background:var(--toit); }
+/* Un bloc se déplace en restant appuyé dessus (glisser.js) */
+#accueil [data-bloc] { -webkit-touch-callout:none; user-select:none; } #accueil [data-bloc] textarea { user-select:text; }
+#accueil .tenu { position:relative; z-index:3; opacity:.92; cursor:grabbing; } #accueil .bloc.tenu { background:var(--fond); border-radius:6px; box-shadow:0 8px 24px rgb(0 0 0 / .25); } .tuile.tenu .icone { box-shadow:0 8px 18px rgb(0 0 0 / .3); }
 #accueil .bloc { margin:0; } #accueil .entete { min-height:44px; }
 .bloc.garni { padding:4px 14px 10px; background:var(--salle); border-radius:6px; } .corps { display:grid; gap:2px; } .corps p { margin:4px 0; overflow-wrap:anywhere; } .corps .paire { margin-top:8px; }
 .ligne { display:flex; align-items:center; gap:12px; min-height:52px; padding:6px 0; border:0; border-radius:0; text-align:left; line-height:1.25; } .ligne + .ligne { border-top:1px solid color-mix(in srgb, var(--trait) 40%, transparent); }
@@ -130,7 +133,7 @@ main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #b
 .personnaliser { border-style:dashed; color:var(--accent); }
 .titreAjout { margin-top:28px; } .depart { margin-top:28px; } #accueil .conseil { margin-bottom:10px; }
 .reglage { padding:8px 0; } .tailles { display:flex; gap:6px; margin-top:6px; } .rang .tailles button { width:auto; min-height:44px; padding:0 12px; border:1.5px solid var(--trait); border-radius:22px; font-size:15px; } .rang .tailles button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
-@media (min-width:700px) { main.en-accueil { max-width:900px; } .en-accueil .tuiles { grid-template-columns:repeat(6, minmax(0, 1fr)); } #accueilBlocs.tuiles > .bloc.garni { grid-column:span 3; } }
+@media (min-width:700px) { main.en-accueil { max-width:900px; } .en-accueil .tuiles { grid-template-columns:repeat(8, minmax(0, 1fr)); } #accueilBlocs.tuiles > .bloc.garni { grid-column:span 4; } }
 
 /* Bibliothèque */
 .en-biblio > :is(#hall, #fini, #formSource), .en-biblio > header span { display:none !important; }
