@@ -57,6 +57,10 @@ section { margin:20px 0 0; }
 #zoneUnivers { margin-top:12px; }
 .barre { display:flex; gap:8px; overflow-x:auto; margin:0 -16px; padding:4px 16px 8px; scrollbar-width:none; }
 .barre button { flex:0 0 112px; min-height:92px; padding:10px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; text-align:left; line-height:1.15; font-weight:400; background:var(--salle); border-color:transparent; }
+#titreUnivers { flex:1; }
+.nouvel { display:flex; align-items:center; justify-content:center; gap:8px; margin:12px 0 8px; color:var(--accent); }
+/* À la souris, on ne peut pas faire glisser la barre : tout passe à la ligne. */
+@media (hover:hover) and (pointer:fine) { .barre, .defile { flex-wrap:wrap; } }
 .barre span { max-width:100%; overflow-wrap:anywhere; }
 .barre .icone { color:var(--accent); }
 .barre button.garni { border-color:var(--choix); }

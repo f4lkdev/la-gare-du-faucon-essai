@@ -8,7 +8,7 @@ import { creerFauxNotion } from "./faux-notion.js";
 const PORT = 8788, CODE = "essai-local-essai-local-0", racine = new URL("../public/", import.meta.url);
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, t = (x) => (x ? [{ plain_text: x }] : []);
 const choix = (l) => ({ multi_select: l.map((name) => ({ name })) });
-const univers = [["Playlist", "🎧", "House\nTechno", "Playlist"], ["Création musicale", "🎹", "VST\nAbleton\nEffets\nGuitare"], ["IA & informatique", "💻", "Outils IA\nVeille IA\nSécurité"], ["Création vidéo", "🎬", "Veille clip\nMontage"], ["Restos", "🍽️", "Italien"]]
+const univers = [["Playlist", "🎧", "House\nTechno", "Playlist"], ["Création musicale", "🎹", "VST\nAbleton\nEffets\nGuitare"], ["IA & informatique", "💻", "Outils IA\nVeille IA\nSécurité"], ["Création vidéo", "🎬", "Veille clip\nMontage"], ["Restos", "🍽️", "Italien"], ["Permaculture", "🌱", "Jardin"], ["Travail", "💼", "Prospection"]]
   .map(([nom, icone, branches, role], i) => ({ id: id(i + 1), parent: { data_source_id: "univers" }, properties: { Nom: { title: t(nom) }, "Icône": { rich_text: t(icone) }, Ordre: { number: i + 1 }, "Rôle": { select: role ? { name: role } : null }, "Sous-branches": { rich_text: t(branches) } } }));
 const genres = [["Création musicale", "VST"], ["Création musicale", "Ableton"], ["Veille clip"], ["Veille IA"], ["Veille IA", "Sécurité"], ["Création musicale"], ["Autre"], []];
 const fiches = Array.from({ length: 230 }, (_, n) => ({
@@ -36,6 +36,15 @@ globalThis.fetch = async (url, o = {}) => {
     return Response.json({ results: fiches.slice(de, de + 100), has_more: fiches.length > de + 100, next_cursor: String(de + 100) });
   }
   if (o.method === "DELETE") { for (const x of fiches) x.blocs = x.blocs.filter((b) => b.id !== bloc); return Response.json({}); }
+  // Univers : création et modification, comme dans Notion.
+  const ecrits = (p) => Object.fromEntries(Object.entries(p).map(([nom, v]) => [nom, v.title ? { title: t(v.title.map((m) => m.text.content).join("")) } : v.rich_text ? { rich_text: t(v.rich_text.map((m) => m.text.content).join("")) } : v]));
+  if (u.pathname.endsWith("/pages") && corps?.parent?.data_source_id === "univers") {
+    const neuf = { id: id(100 + univers.length), parent: corps.parent, properties: { "Rôle": { select: null }, ...ecrits(corps.properties) } };
+    univers.push(neuf);
+    return Response.json(neuf);
+  }
+  const cible = o.method === "PATCH" && univers.find((x) => x.id === page);
+  if (cible && corps.properties) Object.assign(cible.properties, ecrits(corps.properties));
   const f = [...fiches, ...univers].find((x) => x.id === (bloc || page));
   if (!f) return Response.json({ code: "object_not_found" }, { status: 404 });
   if (bloc && o.method === "PATCH") {

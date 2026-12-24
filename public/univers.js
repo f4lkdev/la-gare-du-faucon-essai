@@ -48,7 +48,9 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   }
   // Organiser est un écran à part : le bouton Retour du téléphone fonctionne aussi.
   const ouvrir = (nouveau) => { history.pushState({ gare: nouveau }, ""); aller(nouveau); };
-  addEventListener("popstate", (e) => { const cible = e.state?.gare || "choix"; if (enGestion() || cible !== "choix") aller(cible); });
+  let ensuite = null; // écran demandé en quittant Organiser, au lieu du choix habituel
+  const quitterVers = (nouveau) => { ensuite = nouveau; history.back(); };
+  addEventListener("popstate", (e) => { const cible = ensuite || e.state?.gare || "choix"; ensuite = null; if (enGestion() || cible !== "choix") aller(cible); });
 
   function basculer(u, branche, oui) {
     const s = choisis.get(u.id) || new Set();
@@ -117,6 +119,12 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     liste = liste.filter((x) => x.id !== id); choisis.delete(id);
     if (actif === id) actif = null;
   }
+  async function ajouterBranche(id, nom) {
+    const { univers: u } = await envoyer("ajouter-branche", { id, nom }), b = u.branches.at(-1);
+    remplacer(u);
+    retenir(`ajout de « ${b} »`, async () => remplacer((await envoyer("retirer-branche", { id, branche: b })).univers));
+    return b;
+  }
   async function renommerBranche(id, ancien, nom) {
     const place = lire(id).branches.indexOf(ancien), n = await renommer({ action: "renommer-branche", id, branche: ancien, nom });
     const u = lire(id), nouveau = u.branches[place];
@@ -158,8 +166,6 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "", dessin: u.icone });
       el(b, "span", u.nom + (n ? ` (${n})` : ""));
     }
-    const b = bouton(barre, "", () => aller("nouveau"), { presse: mode === "nouveau", dessin: "plus" });
-    el(b, "span", "Nouveau");
     barre.scrollLeft = position;
   }
 
@@ -183,11 +189,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
         action: (nom) => {
           const deja = u.branches.find((b) => cleNom(b) === cleNom(nom));
           if (deja) { ajout = false; basculer(u, deja, true); dessiner(); dire("aide", `« ${deja} » existe déjà : elle est sélectionnée.`, true); return; }
-          modifier(async () => {
-            const r = await envoyer("ajouter-branche", { id: u.id, nom }), b = r.univers.branches.at(-1);
-            remplacer(r.univers); basculer(r.univers, b, true); ajout = false;
-            retenir(`ajout de « ${b} »`, async () => remplacer((await envoyer("retirer-branche", { id: u.id, branche: b })).univers));
-          }, "Sous-branche ajoutée et sélectionnée.");
+          modifier(async () => { basculer(lire(u.id), await ajouterBranche(u.id, nom), true); ajout = false; }, "Sous-branche ajoutée et sélectionnée.");
         },
       });
     },
@@ -205,6 +207,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     },
     liste(p) {
       el(p, "p", "Chaque changement est enregistré tout de suite.", "conseil");
+      bouton(p, "Nouvel univers", () => quitterVers("nouveau"), { classe: "nouvel", dessin: "plus" });
       liste.forEach((u, i) => {
         const rang = el(p, "div", "", "rang");
         if (aSupprimer === u.id) {
@@ -260,6 +263,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
           retenir(`retrait de « ${b} »`, async () => remplacer((await envoyer("ajouter-branche", { id: u.id, nom: b, position })).univers));
         }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b, dessin: "corbeille" });
       }
+      champ(p, { nom: "Ajouter une sous-branche…", libelle: "Ajouter", action: (nom) => modifier(async () => `« ${await ajouterBranche(u.id, nom)} » est ajoutée.`) });
     },
   };
 
@@ -270,6 +274,8 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     $("formSource").classList.toggle("gestion", gestion);
     $("titreUnivers").textContent = !gestion ? "Univers" : mode === "liste" ? "Organiser les univers" : "Modifier l'univers";
     $("organiser").textContent = gestion ? "← Retour" : "Organiser"; $("organiser").disabled = occupe;
+    $("nouvelUnivers").hidden = gestion; $("nouvelUnivers").disabled = occupe;
+    $("nouvelUnivers").setAttribute("aria-pressed", String(mode === "nouveau"));
     $("annuler").hidden = !pile.length; $("annuler").disabled = occupe;
     $("annuler").textContent = pile.length ? "↶ Annuler : " + pile.at(-1).texte : "";
     dessinerBarre();
@@ -277,6 +283,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     dire("selection", resume() ? "Rangé dans : " + resume() : "Choisis un univers si tu veux. Sinon, la vidéo ira dans Sources sans classement.");
   }
   $("annuler").addEventListener("click", annuler);
+  $("nouvelUnivers").addEventListener("click", () => aller(mode === "nouveau" && liste.length ? "choix" : "nouveau"));
   $("organiser").addEventListener("click", () => (enGestion() ? history.back() : ouvrir("liste")));
 
   return {
