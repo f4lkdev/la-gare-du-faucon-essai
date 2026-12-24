@@ -3,16 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1d2733">
+<meta name="theme-color" content="#1B0A33">
 <title>La Gare</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
 </head>
 <body>
 <main>
-  <h1>La Gare <span>0.3.7</span></h1>
+  <header>
+    <img src="avatar.webp" width="44" height="44" alt="">
+    <h1>La Gare</h1>
+    <span>0.3.8</span>
+    <button id="ouvrirApparence" type="button" aria-label="Changer les couleurs"></button>
+  </header>
   <p id="message" class="etat" role="status"></p>
+
+  <div id="hall" hidden>
+    <svg class="toit" viewBox="0 0 404 34" aria-hidden="true"><path d="M202 0 404 34H0Z"/></svg>
+    <div class="salle">
+      <img id="miniature" alt="Miniature de la vidéo" hidden>
+      <p id="quai"></p>
+    </div>
+    <div class="socle"></div>
+  </div>
 
   <section id="connexion" hidden>
     <h2>Connexion</h2>
@@ -26,8 +41,11 @@
   <section id="fini" hidden>
     <h2>C'est rangé dans Sources</h2>
     <p id="finiTitre"></p>
-    <a id="finiLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
-    <button id="autre" type="button">Ajouter un autre lien</button>
+    <p id="finiRange" class="doux"></p>
+    <div class="paire">
+      <a id="finiLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
+      <button id="autre" type="button">Autre lien</button>
+    </div>
     <button id="fermer" type="button" class="principal">Fermer</button>
     <p id="aideFermer" class="etat" aria-live="polite"></p>
   </section>
@@ -39,10 +57,19 @@
       <a id="doublonLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche existante</a>
     </div>
 
+    <div id="resume" hidden>
+      <h2 id="resumeTitre"></h2>
+      <div class="entete">
+        <span id="resumeChaine" class="doux"></span>
+        <button id="modifier" type="button" aria-label="Modifier le titre ou le lien">Modifier</button>
+      </div>
+    </div>
+    <div id="champsLien">
     <label for="lien">Lien</label>
     <input id="lien" type="url" inputmode="url" placeholder="https://…" required>
     <label for="titre">Titre</label>
     <input id="titre" type="text" maxlength="150" placeholder="Rempli tout seul pour YouTube">
+    </div>
 
     <section id="zoneUnivers" class="nue" aria-labelledby="titreUnivers">
       <div class="entete">
@@ -62,13 +89,23 @@
     </fieldset>
 
     <label for="note">Note</label>
-    <textarea id="note" rows="4" maxlength="10000" placeholder="Pourquoi je garde ça"></textarea>
-    <button id="micro" type="button">Dicter la note</button>
+    <div class="note">
+      <textarea id="note" rows="3" maxlength="10000" placeholder="Pourquoi je garde ça"></textarea>
+      <button id="micro" type="button"></button>
+    </div>
     <p id="dictee" class="etat" aria-live="polite"></p>
 
     <button id="envoyer" class="principal">Envoyer dans Sources</button>
     <p id="resultat" class="etat" role="alert"></p>
   </form>
+  <dialog id="apparence" aria-labelledby="titreApparence">
+    <h2 id="titreApparence">Couleurs</h2>
+    <div id="themes" role="group" aria-labelledby="titreApparence"></div>
+    <h2 id="titreMode">Mode</h2>
+    <div id="modes" role="group" aria-labelledby="titreMode"></div>
+    <p id="aideApparence" class="etat" aria-live="polite"></p>
+    <button id="fermerApparence" type="button" class="principal">Fermer</button>
+  </dialog>
 </main>
 <script type="module" src="app.js"></script>
 </body>

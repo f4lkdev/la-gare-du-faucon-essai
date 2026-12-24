@@ -25,6 +25,11 @@ const PLATEFORMES = {
   "facebook.com": "Facebook", "fb.watch": "Facebook", "x.com": "X", "twitter.com": "X",
 };
 
+// Miniatures : uniquement le serveur d'images de YouTube, pour un identifiant déjà contrôlé.
+export const adresseMiniature = (video, taille) => `https://i.ytimg.com/vi/${video}/${taille}.jpg`;
+export const miniatureSure = (adresse) => /^https:\/\/i\.ytimg\.com\/vi\/[\w-]{11}\/(maxresdefault|hqdefault)\.jpg$/.test(adresse || "");
+export const estVertical = (lien) => { try { return new URL(lien).pathname.startsWith("/shorts/"); } catch { return false; } };
+
 export function identifier(lien) {
   let u;
   try { u = new URL(lien); } catch { return { plateforme: "", video: "" }; }

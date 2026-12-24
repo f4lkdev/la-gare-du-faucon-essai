@@ -1,5 +1,5 @@
 // Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
-import { identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
+import { adresseMiniature, identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -101,6 +101,17 @@ async function infosYouTube(video) {
   } catch { return {}; }
 }
 
+// La grande image n'existe pas pour toutes les vidéos ; l'image moyenne existe toujours.
+async function trouverMiniature(video) {
+  if (!video) return "";
+  const grande = adresseMiniature(video, "maxresdefault");
+  try {
+    const r = await fetch(grande, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+    if (r.ok) return grande;
+  } catch { /* image moyenne */ }
+  return adresseMiniature(video, "hqdefault");
+}
+
 function verifierLien(valeur) {
   try {
     if (typeof valeur !== "string" || valeur.length > 2000) throw 0;
@@ -134,8 +145,8 @@ const options = async (env) => ({ univers: await univers.lister(env), intentions
 async function apercu(env, valeur) {
   const lien = verifierLien(valeur);
   const { plateforme, video } = identifier(lien);
-  const [doublon, infos] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video)]);
-  return { plateforme, doublon, titre: infos.titre || "", chaine: infos.chaine || "" };
+  const [doublon, infos, miniature] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video), trouverMiniature(video)]);
+  return { plateforme, doublon, titre: infos.titre || "", chaine: infos.chaine || "", miniature };
 }
 
 async function envoyer(env, corps) {
@@ -147,12 +158,13 @@ async function envoyer(env, corps) {
   if (note.length > 10000) throw new Refus(400, "La note est trop longue.");
 
   const { domaines, playlists } = await univers.classer(env, corps.choix);
-  const [doublon, infos] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video)]);
+  const [doublon, infos, miniature] = await Promise.all([chercherDoublon(env, lien, video), infosYouTube(video), trouverMiniature(video)]);
   if (doublon) return json({ erreur: "Cette source est déjà dans Notion.", doublon }, 409);
 
   const titre = nettoyerTitre(corps.titre) || infos.titre || "Source sans titre (" + (plateforme || "lien") + ")";
   const page = await notion(env, "/pages", {
     parent: { type: "data_source_id", data_source_id: env.SOURCES_ID },
+    ...(miniature && { cover: { type: "external", external: { url: miniature } } }),
     properties: {
       Titre: { title: enTexte(titre) },
       URL: { url: simplifierLien(lien) },

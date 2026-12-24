@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import worker from "../src/worker.js";
-import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien, cleNom } from "../public/partage.js";
+import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien, cleNom, miniatureSure, estVertical } from "../public/partage.js";
+import { ICONES, MODELES } from "../public/modeles.js";
+import { aUnTrace, NOMS } from "../public/icones.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test", ID = "LfvnZT51H8M";
 const env = { NOTION_TOKEN: "jeton-factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS: { fetch: async () => new Response("page") } };
@@ -268,4 +271,36 @@ test("annuler : sous-branche remise à sa place, univers sorti de la corbeille s
   const s = await modif({ action: "restaurer", id: id(2) });
   assert.equal(s.statut, 200); assert.equal(s.univers.nom, "Création musicale"); assert.equal(pages[1].in_trash, false);
   pages.push(fiche(50, ["Travail"])); assert.equal((await modif({ action: "restaurer", id: id(50) })).statut, 404);
+});
+test("miniature : grande si elle existe, moyenne sinon, en couverture de la fiche", async () => {
+  const cookie = await connexion(), vrai = globalThis.fetch, image = (t) => `https://i.ytimg.com/vi/${ID}/${t}.jpg`;
+  try {
+    for (const [reponse, attendue] of [[() => new Response(null), "maxresdefault"], [() => new Response(null, { status: 404 }), "hqdefault"], [() => { throw new Error("coupure"); }, "hqdefault"]]) {
+      globalThis.fetch = async (u, o) => (String(u).startsWith("https://i.ytimg.com/") ? reponse() : vrai(u, o));
+      appels = [];
+      const a = await (await appel(`/api/apercu?lien=https://youtube.com/shorts/${ID}`, { cookie })).json();
+      assert.equal(a.miniature, image(attendue)); assert.ok(miniatureSure(a.miniature));
+      assert.equal((await appel("/api/sources", { cookie, corps: { lien: `https://youtube.com/shorts/${ID}`, choix: [] } })).status, 201);
+      assert.deepEqual(creations()[0].corps.cover, { type: "external", external: { url: image(attendue) } });
+    }
+  } finally { globalThis.fetch = vrai; }
+});
+test("autre plateforme : ni miniature ni couverture", async () => {
+  const cookie = await connexion(), lien = "https://www.instagram.com/reel/abc/";
+  assert.equal((await (await appel("/api/apercu?lien=" + lien, { cookie })).json()).miniature, "");
+  await appel("/api/sources", { cookie, corps: { lien, titre: "Reel", choix: [] } });
+  assert.ok(!("cover" in creations()[0].corps)); assert.ok(!appels.some((a) => a.url.includes("ytimg")));
+});
+test("la page n'accepte que les miniatures de YouTube, et repère les Shorts", () => {
+  for (const a of ["", undefined, `http://i.ytimg.com/vi/${ID}/hqdefault.jpg`, `https://i.ytimg.com.pirate.test/vi/${ID}/hqdefault.jpg`, `https://i.ytimg.com/vi/${ID}/hqdefault.jpg?x`, "javascript:alert(1)"]) assert.equal(miniatureSure(a), false);
+  assert.equal(estVertical(`https://youtube.com/shorts/${ID}`), true); assert.equal(estVertical(`https://youtu.be/${ID}`), false); assert.equal(estVertical("x"), false);
+});
+test("chaque icône proposée a son dessin et son nom", () => {
+  for (const i of [...ICONES, ...MODELES.map((m) => m.icone)]) assert.ok(aUnTrace(i) && NOMS[i], i);
+});
+test("chaque fichier demandé par la page est bien dans public/", () => {
+  const lire = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8");
+  const demandes = [...lire("index.html").matchAll(/(?:src|href)="([^":#]+)"/g), ...lire("style.css").matchAll(/url\(([^)]+)\)/g), ...lire("manifest.webmanifest").matchAll(/"src": "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(demandes.includes("avatar.webp") && demandes.includes("jost.woff2"));
+  for (const f of [...demandes, "jost-licence.txt"]) assert.ok(existsSync(new URL("../public/" + f, import.meta.url)), f);
 });

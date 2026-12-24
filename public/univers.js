@@ -1,11 +1,12 @@
 // Barre des univers, sous-branches et mode Organiser.
 import { cleNom } from "./partage.js";
 import { ICONES, MODELES } from "./modeles.js";
+import { dessinerIcone, NOMS } from "./icones.js";
 
 const GENERAL = ""; // l'univers seul, sans sous-branche
 
 export function creerUnivers({ $, api, dire, gererErreur }) {
-  let liste = [], actif = null, mode = "choix", aSupprimer = null, icone = ICONES[0], occupe = false;
+  let liste = [], actif = null, mode = "choix", aSupprimer = null, icone = ICONES[0], occupe = false, ajout = false;
   const choisis = new Map(); // identifiant de l'univers -> sous-branches choisies
 
   const el = (parent, type, texte, classe) => {
@@ -15,8 +16,10 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     parent.append(e);
     return e;
   };
-  const bouton = (parent, texte, action, { classe, nom, presse } = {}) => {
-    const b = el(parent, "button", texte, classe);
+  const bouton = (parent, texte, action, { classe, nom, presse, dessin } = {}) => {
+    const b = el(parent, "button", "", classe);
+    if (dessin) b.append(dessinerIcone(dessin));
+    b.append(texte);
     b.type = "button"; b.disabled = occupe;
     if (nom) b.setAttribute("aria-label", nom);
     if (presse !== undefined) b.setAttribute("aria-pressed", String(presse));
@@ -38,7 +41,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
   function aller(nouveau) {
     const avant = enGestion();
     if (!avant) actifAvant = actif;
-    mode = nouveau; aSupprimer = null;
+    mode = nouveau; aSupprimer = null; ajout = false;
     if (avant && !enGestion()) actif = lire(actifAvant) ? actifAvant : null; // organiser un univers ne le sélectionne pas
     dire("aide", ""); dessiner();
     if (avant || enGestion()) scrollTo(0, 0);
@@ -152,34 +155,37 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       const b = bouton(barre, "", () => {
         actif = mode === "choix" && u.id === actif ? null : u.id; // un second appui referme l'univers
         dire("resultat", ""); aller("choix");
-      }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "" });
-      el(b, "span", u.icone).setAttribute("aria-hidden", "true");
-      b.append(u.nom + (n ? ` (${n})` : ""));
+      }, { presse: mode === "choix" && u.id === actif, classe: n ? "garni" : "", dessin: u.icone });
+      el(b, "span", u.nom + (n ? ` (${n})` : ""));
     }
-    const b = bouton(barre, "", () => aller("nouveau"), { presse: mode === "nouveau" });
-    el(b, "span", "+").setAttribute("aria-hidden", "true"); b.append("Nouveau");
+    const b = bouton(barre, "", () => aller("nouveau"), { presse: mode === "nouveau", dessin: "plus" });
+    el(b, "span", "Nouveau");
     barre.scrollLeft = position;
   }
 
   const panneaux = {
     choix(p) {
       const u = univers();
-      if (!u) { el(p, "p", liste.length ? "Choisis un univers si tu veux classer la vidéo tout de suite." : "Appuie sur Nouveau pour créer ton premier univers."); return; }
-      el(p, "h3", u.nom);
+      if (!u) { if (!liste.length) el(p, "p", "Appuie sur Nouveau pour créer ton premier univers."); return; }
       const pris = retenus().get(u.id);
       const choix = (zone, b, texte, classe) => bouton(zone, texte, () => { basculer(u, b); dire("resultat", ""); dessiner(); }, { presse: Boolean(pris?.has(b)), classe });
-      choix(el(p, "div", "", "choix"), GENERAL, "Général (par défaut)", "defaut");
-      el(p, "p", pris ? "Sans sous-branche, ça va dans Général." : "Pour ajouter aussi cet univers, choisis Général ou une sous-branche.", "conseil");
+      if (!pris) el(p, "p", "Pour ajouter aussi cet univers, choisis Général ou une sous-branche.", "conseil");
       const zone = el(p, "div", "", "choix");
+      zone.setAttribute("role", "group"); zone.setAttribute("aria-label", "Sous-branches de " + u.nom);
+      choix(zone, GENERAL, "Général");
       for (const b of u.branches) choix(zone, b, b);
+      if (!ajout) {
+        bouton(zone, "+ Ajouter", () => { ajout = true; dessiner(); $("panneau").querySelector("input").focus(); }, { classe: "defaut", nom: "Ajouter une sous-branche" });
+        return;
+      }
       champ(p, {
         nom: "Ajouter une sous-branche…", libelle: "Ajouter",
         action: (nom) => {
           const deja = u.branches.find((b) => cleNom(b) === cleNom(nom));
-          if (deja) { basculer(u, deja, true); dessiner(); dire("aide", `« ${deja} » existe déjà : elle est sélectionnée.`, true); return; }
+          if (deja) { ajout = false; basculer(u, deja, true); dessiner(); dire("aide", `« ${deja} » existe déjà : elle est sélectionnée.`, true); return; }
           modifier(async () => {
             const r = await envoyer("ajouter-branche", { id: u.id, nom }), b = r.univers.branches.at(-1);
-            remplacer(r.univers); basculer(r.univers, b, true);
+            remplacer(r.univers); basculer(r.univers, b, true); ajout = false;
             retenir(`ajout de « ${b} »`, async () => remplacer((await envoyer("retirer-branche", { id: u.id, branche: b })).univers));
           }, "Sous-branche ajoutée et sélectionnée.");
         },
@@ -190,11 +196,11 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       if (libres.length) {
         el(p, "h3", "Partir d'un modèle");
         const zone = el(p, "div", "", "choix");
-        for (const m of libres) bouton(zone, m.icone + " " + m.nom, () => creer(m));
+        for (const m of libres) bouton(zone, m.nom, () => creer(m), { dessin: m.icone });
       }
       el(p, "h3", "Ou créer le tien");
       const zone = el(p, "div", "", "choix icones");
-      for (const i of ICONES) bouton(zone, i, () => { icone = i; redessiner(); }, { presse: i === icone, nom: "Icône " + i });
+      for (const i of ICONES) bouton(zone, "", () => { icone = i; redessiner(); }, { presse: i === icone, nom: "Icône " + NOMS[i], dessin: i });
       champ(p, { nom: "Nom de l'univers", libelle: "Créer", action: (nom) => creer({ nom, icone, branches: [] }) });
     },
     liste(p) {
@@ -210,17 +216,17 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
           bouton(rang, "Non", () => aller("liste"), { classe: "mot" });
           return;
         }
-        el(rang, "span", u.icone + " " + u.nom);
+        rang.append(dessinerIcone(u.icone)); el(rang, "span", u.nom);
         const deplacer = (pas) => modifier(async () => {
           const avant = liste, ordre = [...liste]; [ordre[i], ordre[i + pas]] = [ordre[i + pas], ordre[i]];
           const ranger = async (l) => { const ids = l.map((x) => x.id); await envoyer("ordonner", { ids }); liste = ids.map(lire); };
           await ranger(ordre);
           retenir(`déplacement de « ${u.nom} »`, () => ranger(avant));
         });
-        if (i > 0) bouton(rang, "↑", () => deplacer(-1), { nom: "Monter " + u.nom });
-        if (i < liste.length - 1) bouton(rang, "↓", () => deplacer(1), { nom: "Descendre " + u.nom });
-        bouton(rang, "✏️", () => { actif = u.id; ouvrir("modif"); }, { nom: "Modifier " + u.nom });
-        bouton(rang, "🗑️", () => { aSupprimer = u.id; dessiner(); }, { nom: "Supprimer " + u.nom });
+        if (i > 0) bouton(rang, "", () => deplacer(-1), { nom: "Monter " + u.nom, dessin: "haut" });
+        if (i < liste.length - 1) bouton(rang, "", () => deplacer(1), { nom: "Descendre " + u.nom, dessin: "bas" });
+        bouton(rang, "", () => { actif = u.id; ouvrir("modif"); }, { nom: "Modifier " + u.nom, dessin: "crayon" });
+        bouton(rang, "", () => { aSupprimer = u.id; dessiner(); }, { nom: "Supprimer " + u.nom, dessin: "corbeille" });
       });
     },
     modif(p) {
@@ -234,10 +240,10 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       }) });
       el(p, "h3", "Icône");
       const zone = el(p, "div", "", "choix icones");
-      for (const i of ICONES) bouton(zone, i, () => modifier(async () => {
+      for (const i of ICONES) bouton(zone, "", () => modifier(async () => {
         const mettre = async (icone) => remplacer((await envoyer("icone", { id: u.id, icone })).univers);
         await mettre(i); retenir(`icône de « ${u.nom} »`, () => mettre(u.icone));
-      }, "Icône changée."), { presse: i === u.icone, nom: "Icône " + i });
+      }, "Icône changée."), { presse: i === u.icone, nom: "Icône " + NOMS[i], dessin: i });
       el(p, "h3", "Sous-branches");
       for (const b of u.branches) {
         const ligne = champ(p, {
@@ -248,14 +254,16 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
             return compteRendu(n);
           }),
         });
-        bouton(ligne, "🗑️", () => modifier(async () => {
+        bouton(ligne, "", () => modifier(async () => {
           const position = u.branches.indexOf(b);
           remplacer((await envoyer("retirer-branche", { id: u.id, branche: b })).univers); basculer(u, b, false);
           retenir(`retrait de « ${b} »`, async () => remplacer((await envoyer("ajouter-branche", { id: u.id, nom: b, position })).univers));
-        }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b });
+        }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b, dessin: "corbeille" });
       }
     },
   };
+
+  const resume = () => liste.filter((u) => retenus().has(u.id)).map((u) => u.nom + " › " + [...retenus().get(u.id)].map((b) => b || "Général").join(", ")).join(" ; ");
 
   function dessiner() {
     const gestion = enGestion();
@@ -266,8 +274,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     $("annuler").textContent = pile.length ? "↶ Annuler : " + pile.at(-1).texte : "";
     dessinerBarre();
     $("panneau").textContent = ""; panneaux[mode]($("panneau"));
-    const resume = liste.filter((u) => retenus().has(u.id)).map((u) => u.nom + " › " + [...retenus().get(u.id)].map((b) => b || "Général").join(", "));
-    dire("selection", "Sélection : " + (resume.join(" · ") || "aucune, la vidéo ira dans Sources sans classement."));
+    dire("selection", resume() ? "Rangé dans : " + resume() : "Choisis un univers si tu veux. Sinon, la vidéo ira dans Sources sans classement.");
   }
   $("annuler").addEventListener("click", annuler);
   $("organiser").addEventListener("click", () => (enGestion() ? history.back() : ouvrir("liste")));
@@ -279,7 +286,8 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
       dessiner();
     },
     choix: () => [...retenus()].map(([id, s]) => ({ id, branches: [...s].filter((b) => b !== GENERAL) })),
-    vider() { choisis.clear(); actif = null; mode = "choix"; dire("aide", ""); },
+    vider() { choisis.clear(); actif = null; mode = "choix"; ajout = false; dire("aide", ""); },
+    resume,
     occupe: () => occupe,
   };
 }
