@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { branchesDe, chercher, fichesDe, GENERAL, SANS, stations } from "../public/classement.js";
+import { branchesDe, chercher, fichesDe, GENERAL, SANS, stations, universSans } from "../public/classement.js";
 
 const CV = { id: "v", nom: "Création vidéo", branches: ["Veille clip", "Montage"], playlist: false };
 const PL = { id: "p", nom: "Playlist", branches: ["House"], playlist: true };
@@ -35,4 +35,8 @@ test("recherche : accents, plusieurs mots, notes et résumé", () => {
   assert.equal(chercher(l, "atelier").length, 1);
   assert.equal(chercher(l, "synthe compression").length, 0);
   assert.equal(chercher(l, "  ").length, 3);
+});
+test("Sans univers : rangé par anciennes étiquettes, sans rien perdre", () => {
+  const l = [f({ domaines: ["Autre"] }), f({ domaines: ["Autre", "Musique"] }), f({})], u = universSans(l);
+  assert.deepEqual(stations(l, u).map((x) => [x.nom, x.fiches.length]), [["Autre", 2], ["Musique", 1], [GENERAL, 1]]);
 });

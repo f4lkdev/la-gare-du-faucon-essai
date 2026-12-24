@@ -55,12 +55,12 @@ section { margin:20px 0 0; }
 
 /* Univers */
 #zoneUnivers { margin-top:12px; }
-#barre { display:flex; gap:8px; overflow-x:auto; margin:0 -16px; padding:4px 16px 8px; scrollbar-width:none; }
-#barre button { flex:0 0 112px; min-height:92px; padding:10px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; text-align:left; line-height:1.15; font-weight:400; background:var(--salle); border-color:transparent; }
-#barre span { max-width:100%; overflow-wrap:anywhere; }
-#barre .icone { color:var(--accent); }
-#barre button.garni { border-color:var(--choix); }
-#barre button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); font-weight:600; } #barre button[aria-pressed="true"] .icone { color:inherit; }
+.barre { display:flex; gap:8px; overflow-x:auto; margin:0 -16px; padding:4px 16px 8px; scrollbar-width:none; }
+.barre button { flex:0 0 112px; min-height:92px; padding:10px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; text-align:left; line-height:1.15; font-weight:400; background:var(--salle); border-color:transparent; }
+.barre span { max-width:100%; overflow-wrap:anywhere; }
+.barre .icone { color:var(--accent); }
+.barre button.garni { border-color:var(--choix); }
+.barre button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); font-weight:600; } .barre button[aria-pressed="true"] .icone { color:inherit; }
 .choix { display:flex; flex-wrap:wrap; gap:8px; padding-top:8px; } #intentions { padding-top:0; } fieldset legend { margin-top:0; }
 .choix button { display:inline-flex; align-items:center; gap:8px; width:auto; min-height:44px; border-radius:22px; }
 .choix button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
@@ -74,8 +74,8 @@ section { margin:20px 0 0; }
 
 /* Note et dictée */
 .note { position:relative; }
-#micro { position:absolute; right:12px; top:18px; display:grid; place-items:center; width:52px; min-height:52px; padding:0; border:0; border-radius:26px; background:var(--choix); color:var(--surChoix); }
-#micro.ecoute { background:var(--toit); color:var(--surToit); }
+.micro { position:absolute; right:12px; top:18px; display:grid; place-items:center; width:52px; min-height:52px; padding:0; border:0; border-radius:26px; background:var(--choix); color:var(--surChoix); }
+.micro.ecoute { background:var(--toit); color:var(--surToit); }
 
 /* Organiser : écran à part, sans le formulaire d'envoi. */
 #formSource.gestion > :not(#zoneUnivers), .gestion #selection { display:none !important; }
@@ -97,3 +97,43 @@ dialog::backdrop { background:rgb(0 0 0 / .6); } dialog h2:not(:first-child) { m
 #themes button[aria-pressed="true"], #modes button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); font-weight:600; }
 .vue { display:grid; flex:none; justify-items:center; align-content:center; gap:3px; width:56px; height:44px; background:var(--fond); border:1.5px solid var(--trait); border-radius:4px; }
 .vue i { width:32px; } .vue i:nth-child(1) { height:8px; background:var(--toit); clip-path:polygon(50% 0, 100% 100%, 0 100%); } .vue i:nth-child(2) { width:26px; height:12px; background:var(--choix); } .vue i:nth-child(3) { height:3px; background:var(--toit); }
+
+/* Onglets */
+#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(2, minmax(0, 280px)); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
+#onglets button { min-height:60px; border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
+main:has(#onglets:not([hidden])) { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #biblio) { display:none; }
+
+/* Bibliothèque */
+.en-biblio > :is(#hall, #fini, #formSource), .en-biblio > header span { display:none !important; }
+#biblio { margin:0; }
+.outils { display:flex; gap:8px; } .outils input { flex:1; min-width:0; }
+#bibVues { display:flex; flex:none; background:var(--salle); border-radius:6px; }
+#bibVues button { width:auto; min-height:48px; padding:0 12px; border:0; color:var(--doux); }
+:is(#bibVues, #bibBranches) button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); font-weight:600; }
+#bibUnivers { padding-top:12px; } #bibUnivers button { min-height:84px; }
+#bibTete .socle { margin:0 -8px; height:6px; }
+.defile { display:flex; gap:8px; overflow-x:auto; margin:0 -16px; padding:12px 16px 4px; scrollbar-width:none; }
+.defile:empty { display:none; } .defile button { flex:none; width:auto; min-height:44px; border-radius:22px; }
+.carte { display:flex; align-items:flex-start; gap:14px; padding:8px; margin:0 -8px; width:calc(100% + 16px); border:0; text-align:left; line-height:1.25; }
+.carte > span:last-child { min-width:0; overflow-wrap:anywhere; } .carte b { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-weight:500; } .carte small { display:block; margin-top:3px; font-size:14px; font-weight:400; color:var(--doux); }
+.vignette { flex:none; display:grid; place-items:center; width:144px; aspect-ratio:16/9; overflow:hidden; border-radius:4px; background:var(--salle); color:var(--doux); font-size:15px; font-weight:400; }
+.vignette img { display:block; width:100%; height:100%; object-fit:cover; }
+.gare { position:relative; } .gare button:not(.carte) { display:flex; align-items:center; gap:20px; min-height:60px; padding:0; border:0; text-align:left; font-size:19px; }
+.gare button:not(.carte) i { position:relative; z-index:1; flex:none; width:22px; height:22px; margin-left:10px; border:4px solid var(--bordToit); border-radius:50%; background:var(--fond); } .gare button[aria-expanded="true"] { font-weight:600; } .gare button[aria-expanded="true"] i { background:var(--bordToit); }
+.gare em { flex:1; font-style:normal; min-width:0; overflow-wrap:anywhere; } .gare small { font-size:16px; font-weight:400; color:var(--doux); }
+.gare::before { content:""; position:absolute; left:19px; top:0; bottom:0; width:4px; background:var(--bordToit); } .gare:last-child::before { bottom:auto; height:30px; } .gare:last-child:has([aria-expanded="true"])::before { height:auto; bottom:44px; }
+.quais { padding-left:23px; } .quais .carte { position:relative; align-items:center; gap:12px; width:100%; margin:0; padding:6px 0 6px 30px; font-size:15px; } .quais .carte::before { content:""; position:absolute; left:0; top:50%; width:30px; height:3px; background:var(--bordToit); } .quais .vignette { width:128px; }
+#bibVideo { padding-top:4px; } #bibVideo .paire { margin-top:12px; } #bibVideo h2 { margin:16px 0 2px; font-size:20px; line-height:1.25; overflow-wrap:anywhere; } #bibVideo h3 { margin:20px 0 8px; font-size:18px; font-weight:600; } #bibInfos { margin:0; } #bibVideo a[hidden] + a, #bibVideo a:has(+ a[hidden]) { grid-column:1/-1; }
+#bibVideo .socle { height:6px; margin:0 -16px; } #bibLecteur { margin:0 -16px; display:grid; justify-items:center; background:var(--salle); }
+#bibLecteur > * { position:relative; display:grid; place-items:center; width:100%; min-height:0; aspect-ratio:16/9; padding:0; border:0; border-radius:0; } #bibLecteur img { width:100%; height:100%; object-fit:cover; } #bibLecteur .vertical { width:auto; height:min(62vh, 560px); aspect-ratio:9/16; }
+#bibLecteur .icone { position:absolute; width:68px; height:68px; padding:18px 14px 18px 20px; border-radius:50%; background:var(--choix); color:var(--surChoix); fill:currentColor; }
+.avis { margin:0 0 8px; padding:10px 14px 12px; background:var(--salle); border-radius:6px; } .avis div { display:flex; justify-content:space-between; gap:12px; font-size:14px; color:var(--doux); } .avis strong { color:var(--accent); } .avis p { margin:2px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+#bibNote { margin-top:12px; } #bibGarder { margin-top:12px; }
+@media (max-width:899px) { #biblio.lecture > :is(#bibTete, #bibParcours) { display:none; } #biblio:not(.lecture) > #bibVideo { display:none; } }
+@media (min-width:900px) {
+  main.en-biblio { max-width:1280px; }
+  #biblio { display:grid; grid-template-columns:minmax(340px, 420px) minmax(0, 1fr); column-gap:28px; align-items:start; } #bibTete { grid-column:1/-1; }
+  #bibVideo { position:sticky; top:0; max-height:calc(100vh - 64px); overflow-y:auto; padding:16px 0 24px; scrollbar-width:thin; } #bibRetour { display:none; } #bibLecteur, #bibVideo .socle { margin-inline:0; } #bibLecteur > * { max-height:46vh; } #bibLecteur > :not(.vertical) { width:min(100%, 81.700vh); }
+  .carte[aria-current] { background:var(--salle); }
+}

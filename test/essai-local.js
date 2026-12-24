@@ -1,0 +1,50 @@
+// Essai de l'appli sur l'ordinateur, avec un faux Notion en mémoire : node test/essai-local.js
+// Aucune clé, aucun appel réel. Code d'accès : essai-local-essai-local-0
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import worker from "../src/worker.js";
+
+const PORT = 8788, CODE = "essai-local-essai-local-0", racine = new URL("../public/", import.meta.url);
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, t = (x) => (x ? [{ plain_text: x }] : []);
+const choix = (l) => ({ multi_select: l.map((name) => ({ name })) });
+const univers = [["Playlist", "🎧", "House\nTechno", "Playlist"], ["Création musicale", "🎹", "VST\nAbleton\nEffets\nGuitare"], ["IA & informatique", "💻", "Outils IA\nVeille IA\nSécurité"], ["Création vidéo", "🎬", "Veille clip\nMontage"], ["Restos", "🍽️", "Italien"]]
+  .map(([nom, icone, branches, role], i) => ({ id: id(i + 1), parent: { data_source_id: "univers" }, properties: { Nom: { title: t(nom) }, "Icône": { rich_text: t(icone) }, Ordre: { number: i + 1 }, "Rôle": { select: role ? { name: role } : null }, "Sous-branches": { rich_text: t(branches) } } }));
+const genres = [["Création musicale", "VST"], ["Création musicale", "Ableton"], ["Veille clip"], ["Veille IA"], ["Veille IA", "Sécurité"], ["Création musicale"], ["Autre"], []];
+const fiches = Array.from({ length: 230 }, (_, n) => ({
+  id: id(1000 + n), url: "https://www.notion.so/essai" + n, created_time: new Date(1.8e12 - n * 36e5).toISOString(), parent: { data_source_id: "base" },
+  blocs: n % 3 ? [] : [{ type: "heading_3", heading_3: { rich_text: t("📝 Note de Gemini (24/12/2026 01:00)") } }, { type: "paragraph", paragraph: { rich_text: t("Exemple de note ajoutée par une IA.") } }],
+  properties: { Titre: { title: t(n % 5 ? `Synthé libre et réglages, essai numéro ${n}` : `Un titre nettement plus long pour vérifier la coupe sur trois lignes, avec anticonstitutionnellement, essai ${n}`) }, URL: { url: n % 7 === 3 ? "https://www.facebook.com/reel/" + n : n % 4 ? "https://youtu.be/LfvnZT51H8M" : "https://youtube.com/shorts/LfvnZT51H8M" },
+    Statut: { select: { name: "Référence" } }, Plateforme: { select: { name: n % 7 === 3 ? "Facebook" : "YouTube" } }, "ID source": { rich_text: t(n % 7 === 3 ? "" : "LfvnZT51H8M") }, "Chaîne / auteur": { rich_text: t("Chaîne d'essai") },
+    "Résumé": { rich_text: t(n === 40 ? "compression parallèle" : "") }, Notes: { rich_text: [] }, Domaine: choix(genres[n % 8]), "Étiquettes": choix(n % 2 ? ["À tester"] : []), Playlist: choix([]) },
+}));
+let panne = Number(process.env.PANNE || 0); // PANNE=2 : la 2e lecture de Sources échoue une fois
+globalThis.fetch = async (url, o = {}) => {
+  const u = new URL(url), corps = o.body && JSON.parse(o.body), bloc = /blocks\/([^/]+)/.exec(u.pathname)?.[1], page = /pages\/(.+)/.exec(u.pathname)?.[1];
+  if (u.hostname === "www.youtube.com") return Response.json({ title: "Titre d'essai", author_name: "Chaîne d'essai" });
+  if (u.hostname === "i.ytimg.com") return new Response(null, { status: 404 });
+  if (u.pathname.endsWith("/univers/query")) return Response.json({ results: univers });
+  if (u.pathname.endsWith("/base/query")) {
+    if (corps.filter) return Response.json({ results: [] });
+    if (panne && --panne === 0) return Response.json({ code: "rate_limited" }, { status: 429 });
+    const de = Number(corps.start_cursor || 0);
+    return Response.json({ results: fiches.slice(de, de + 100), has_more: fiches.length > de + 100, next_cursor: String(de + 100) });
+  }
+  const f = [...fiches, ...univers].find((x) => x.id === (bloc || page));
+  if (!f) return Response.json({ code: "object_not_found" }, { status: 404 });
+  if (bloc && o.method === "PATCH") f.blocs.push(...corps.children.map((b) => ({ type: b.type, [b.type]: { rich_text: b[b.type].rich_text.map((m) => ({ plain_text: m.text.content })) } })));
+  return Response.json(bloc ? { results: f.blocs, has_more: false } : f);
+};
+
+const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", webp: "image/webp", png: "image/png", woff2: "font/woff2", webmanifest: "application/manifest+json" };
+const entetes = Object.fromEntries([...readFileSync(new URL("_headers", racine), "utf8").matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]]));
+const ASSETS = { async fetch(r) {
+  const nom = new URL(r.url).pathname.slice(1) || "index.html";
+  if (!/^[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
+} };
+const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS };
+createServer(async (req, res) => {
+  const morceaux = []; for await (const m of req) morceaux.push(m);
+  const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);
+  res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
+}).listen(PORT, "127.0.0.1", () => console.log(`La Gare d'essai : http://localhost:${PORT}, code ${CODE}`));

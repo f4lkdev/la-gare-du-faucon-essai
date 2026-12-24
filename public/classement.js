@@ -9,8 +9,11 @@ export function branchesDe(fiche, univers) {
   const etiquettes = univers.playlist ? fiche.playlists : fiche.domaines;
   const branches = univers.branches.filter((b) => etiquettes.includes(b));
   if (branches.length) return branches;
-  return fiche.domaines.includes(univers.nom) ? [GENERAL] : null;
+  return univers.id === SANS || fiche.domaines.includes(univers.nom) ? [GENERAL] : null;
 }
+
+// Regroupe les vidéos sans univers par leurs anciennes étiquettes (« Autre », « Musique »…).
+export const universSans = (fiches) => ({ id: SANS, nom: "Sans univers", playlist: false, branches: [...new Set(fiches.flatMap((f) => f.domaines))] });
 
 export function fichesDe(fiches, liste, id) {
   if (id === SANS) return fiches.filter((f) => liste.every((u) => !branchesDe(f, u)));

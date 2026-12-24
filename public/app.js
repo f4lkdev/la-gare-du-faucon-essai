@@ -1,6 +1,7 @@
 import { estVertical, extraireLien, identifier, lirePartage, miniatureSure } from "./partage.js";
-import { dessinerIcone } from "./icones.js";
 import { installerApparence } from "./apparence.js";
+import { creerBibliotheque } from "./bibliotheque.js";
+import { installerDictee } from "./dictee.js";
 import { creerUnivers } from "./univers.js";
 
 const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ const partage = lirePartage(location.search);
 history.replaceState(null, "", location.pathname); // le lien partagé ne reste pas dans l'adresse
 
 const choisis = { intentions: new Set() };
-let titreModifie = false, numeroApercu = 0, chaine = "", ecoute = null, pret = false;
+let titreModifie = false, numeroApercu = 0, chaine = "", pret = false;
 
 class ErreurApi extends Error {
   constructor(statut, donnees) { super(donnees.erreur || "Erreur " + statut); this.statut = statut; this.donnees = donnees; }
@@ -35,6 +36,7 @@ function gererErreur(e, zone) {
 
 installerApparence($);
 const univers = creerUnivers({ $, api, dire, gererErreur });
+const biblio = creerBibliotheque({ $, api, dire, gererErreur, lienNotion, univers: univers.liste });
 
 function ajouterChoix(zone, nom, actif = false) {
   const b = document.createElement("button");
@@ -77,7 +79,8 @@ async function demarrer() {
     $("intentions").textContent = "";
     for (const nom of o.intentions) ajouterChoix("intentions", nom, gardes.includes(nom));
     univers.charger(o.univers);
-    dire("message", ""); montrer("formSource");
+    dire("message", ""); montrer("formSource"); $("onglets").hidden = false;
+    biblio.reprendre();
     if (!pret) { pret = true; $("lien").value = partage.lien; $("titre").value = partage.titre; }
     await apercu();
   } catch (e) { gererErreur(e, "message"); }
@@ -139,6 +142,7 @@ $("formSource").addEventListener("submit", async (e) => {
       choix, intentions: [...choisis.intentions],
     });
     $("finiTitre").textContent = r.titre; $("finiRange").textContent = [univers.resume() || "Sans classement", [...choisis.intentions].join(", ")].filter(Boolean).join(". ") + "."; lienNotion("finiLien", r.url);
+    biblio.perimer();
     dire("resultat", ""); montrer("fini"); scrollTo(0, 0);
   } catch (err) {
     if (err.statut === 409 && err.donnees.doublon) { dire("resultat", "Rien n'a été ajouté : cette source existe déjà.", false); afficherDoublon(err.donnees.doublon); }
@@ -163,26 +167,7 @@ $("autre").addEventListener("click", () => {
   demarrer();
 });
 
-const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
-const erreurs = { "not-allowed": "micro refusé", "service-not-allowed": "dictée non autorisée", network: "service de dictée injoignable", "no-speech": "aucune voix entendue", "audio-capture": "micro introuvable" };
-
-const etatMicro = (actif) => { $("micro").setAttribute("aria-label", actif ? "Arrêter la dictée" : "Dicter la note"); $("micro").classList.toggle("ecoute", actif); $("micro").replaceChildren(dessinerIcone(actif ? "stop" : "micro")); };
-etatMicro(false);
-$("micro").hidden = !Reconnaissance;
-$("micro").addEventListener("click", () => {
-  if (ecoute) { try { ecoute.stop(); } catch { /* déjà arrêtée */ } return; }
-  const r = new Reconnaissance(), avant = $("note").value.trim();
-  let entendu = false, erreur = false;
-  r.lang = "fr-FR"; r.continuous = false; r.interimResults = false;
-  r.onresult = (e) => {
-    const mots = Array.from(e.results).map((x) => x[0].transcript.trim()).join(" ").trim();
-    if (mots) { entendu = true; $("note").value = (avant + " " + mots).trim(); }
-  };
-  r.onerror = (e) => { erreur = true; dire("dictee", "Échec : " + (erreurs[e.error] || e.error), false); };
-  r.onend = () => { ecoute = null; etatMicro(false); if (!erreur) dire("dictee", entendu ? "" : "Rien n'a été reconnu.", entendu); };
-  try { r.start(); ecoute = r; etatMicro(true); dire("dictee", "Je t'écoute…"); }
-  catch { dire("dictee", "La dictée n'a pas démarré.", false); }
-});
+installerDictee({ bouton: $("micro"), champ: $("note"), dire: (texte, ok) => dire("dictee", texte, ok) });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 demarrer();

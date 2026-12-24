@@ -14,8 +14,8 @@
 <main>
   <header>
     <img src="avatar.webp" width="44" height="44" alt="">
-    <h1>La Gare</h1>
-    <span>0.3.8</span>
+    <h1 id="enseigne">La Gare</h1>
+    <span>0.4.0</span>
     <button id="ouvrirApparence" type="button" aria-label="Changer les couleurs"></button>
   </header>
   <p id="message" class="etat" role="status"></p>
@@ -76,7 +76,7 @@
         <h2 id="titreUnivers">Univers</h2>
         <button id="organiser" type="button">Organiser</button>
       </div>
-      <div id="barre" role="group" aria-label="Univers, à faire défiler"></div>
+      <div id="barre" class="barre" role="group" aria-label="Univers, à faire défiler"></div>
       <div id="panneau"></div>
       <p id="aide" class="etat" aria-live="polite"></p>
       <button id="annuler" type="button" hidden></button>
@@ -91,13 +91,60 @@
     <label for="note">Note</label>
     <div class="note">
       <textarea id="note" rows="3" maxlength="10000" placeholder="Pourquoi je garde ça"></textarea>
-      <button id="micro" type="button"></button>
+      <button id="micro" class="micro" type="button"></button>
     </div>
     <p id="dictee" class="etat" aria-live="polite"></p>
 
     <button id="envoyer" class="principal">Envoyer dans Sources</button>
     <p id="resultat" class="etat" role="alert"></p>
   </form>
+  <section id="biblio" hidden aria-label="Bibliothèque">
+    <div id="bibTete">
+      <div class="outils">
+        <input id="bibCherche" type="search" aria-label="Chercher une vidéo" placeholder="Titre, note, chaîne">
+        <div id="bibVues" role="group" aria-label="Affichage"></div>
+      </div>
+      <div id="bibUnivers" class="barre" role="group" aria-label="Univers, à faire défiler"></div>
+      <div class="socle"></div>
+    </div>
+    <div id="bibParcours">
+      <div id="bibBranches" class="defile" role="group" aria-label="Sous-branches"></div>
+      <div id="bibListe"></div>
+      <p id="bibEtat" class="etat" role="status"></p>
+      <button id="bibEncore" type="button" hidden>Réessayer</button>
+    </div>
+    <div id="bibVideo" hidden>
+      <div class="entete">
+        <button id="bibRetour" type="button">← Retour</button>
+        <span id="bibRang" class="doux"></span>
+      </div>
+      <div id="bibLecteur"></div>
+      <div class="socle"></div>
+      <div class="paire">
+        <button id="bibAvant" type="button">Précédente</button>
+        <button id="bibApres" type="button">Suivante</button>
+      </div>
+      <h2 id="bibTitre"></h2>
+      <p id="bibInfos" class="doux"></p>
+      <div class="paire">
+        <a id="bibOuvrir" class="bouton" target="_blank" rel="noopener noreferrer"></a>
+        <a id="bibFiche" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
+      </div>
+      <h3>Notes</h3>
+      <div id="bibNotes"></div>
+      <p id="bibNotesEtat" class="etat" role="status"></p>
+      <div class="note">
+        <textarea id="bibNote" rows="2" maxlength="10000" aria-label="Ajouter une note" placeholder="Ajouter une note"></textarea>
+        <button id="bibMicro" class="micro" type="button"></button>
+      </div>
+      <p id="bibDictee" class="etat" aria-live="polite"></p>
+      <button id="bibGarder" type="button" class="principal">Garder la note</button>
+    </div>
+  </section>
+  <nav id="onglets" aria-label="Écrans" hidden>
+    <button id="ongletRanger" type="button" aria-current="page">Ranger</button>
+    <button id="ongletBiblio" type="button">Bibliothèque</button>
+  </nav>
   <dialog id="apparence" aria-labelledby="titreApparence">
     <h2 id="titreApparence">Couleurs</h2>
     <div id="themes" role="group" aria-labelledby="titreApparence"></div>

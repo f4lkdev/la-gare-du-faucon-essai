@@ -289,5 +289,6 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     vider() { choisis.clear(); actif = null; mode = "choix"; ajout = false; dire("aide", ""); },
     resume,
     occupe: () => occupe,
+    liste: () => liste,
   };
 }
