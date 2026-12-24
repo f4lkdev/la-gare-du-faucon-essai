@@ -7,3 +7,6 @@
 /carnet/*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+/route/*
+  ! Permissions-Policy
+  Permissions-Policy: microphone=(), camera=(), geolocation=(self)

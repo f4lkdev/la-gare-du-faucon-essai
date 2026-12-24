@@ -1,0 +1,27 @@
+/* Écran « Y aller » : complète style.css. */
+h1 { margin:0 0 8px; }
+.retour { display:inline-flex; align-items:center; min-height:48px; color:var(--accent); font-weight:600; text-decoration:none; }
+select { width:100%; min-height:48px; padding:10px 14px; font:inherit; color:inherit; background:var(--salle); border:0; border-radius:6px; }
+p.doux { margin:8px 0 0; }
+.case { display:flex; align-items:center; gap:12px; min-height:48px; font-weight:400; font-size:16px; }
+.case input { flex:none; width:24px; min-height:24px; height:24px; margin:0; accent-color:var(--choix); }
+#garee { padding:16px; background:var(--salle); border-radius:6px; }
+#garee .paire { margin-top:12px; }
+#garer { margin-top:28px; }
+#conseil { margin:0; padding:14px 16px; background:var(--toit); color:var(--surToit); border-radius:6px; font-size:19px; font-weight:600; line-height:1.25; }
+#conseil:empty { display:none; }
+.option { margin-top:16px; padding:16px; background:var(--salle); border-radius:6px; }
+.option h3 { margin:0; font-size:18px; font-weight:600; }
+.option .heure { margin:4px 0 0; font-size:28px; line-height:1.15; font-weight:600; }
+.option .alerte { margin-top:10px; padding:10px 12px; }
+.option ul { list-style:none; margin:12px 0 0; padding:0; }
+.option li { display:flex; justify-content:space-between; gap:16px; padding:5px 0; font-variant-numeric:tabular-nums; }
+.option li span:last-child { flex:none; }
+.option .total { font-weight:600; border-top:1.5px solid var(--trait); margin-top:4px; padding-top:9px; }
+.option .liens { display:grid; gap:10px; margin-top:12px; }
+.option .liens .bouton:first-child { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
+details { margin-top:28px; }
+summary { min-height:48px; padding:12px 0; font-size:18px; font-weight:600; cursor:pointer; }
+.temps { display:grid; grid-template-columns:minmax(0,1fr) 84px; gap:10px 16px; align-items:center; }
+.temps label { margin:0; font-size:16px; font-weight:400; }
+.temps input { text-align:right; }

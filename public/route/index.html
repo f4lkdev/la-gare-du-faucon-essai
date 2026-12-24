@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1B0A33">
+<title>Y aller</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="route.css">
+<script src="../theme.js"></script>
+</head>
+<body>
+<main>
+  <a class="retour" href="../carnet/#trajets">← Carnet</a>
+  <h1>Y aller</h1>
+
+  <section id="garee" hidden>
+    <h2 id="gareeTitre"></h2>
+    <p class="doux">Le calcul part de cette voiture.</p>
+    <div class="paire">
+      <a id="gareeVoir" class="bouton" target="_blank" rel="noopener">La retrouver</a>
+      <button id="gareeFin" type="button">Je l'ai rendue</button>
+    </div>
+  </section>
+
+  <form id="form" autocomplete="off" novalidate>
+    <label for="vers">Où vas-tu ?</label>
+    <input id="vers" maxlength="300" placeholder="Adresse ou lieu" enterkeyhint="go">
+    <label for="de">D'où pars-tu ?</label>
+    <input id="de" maxlength="300" placeholder="Ma position" enterkeyhint="go">
+    <label for="rdv">Heure du rendez-vous</label>
+    <input id="rdv" type="datetime-local" aria-describedby="rdvAide">
+    <p id="rdvAide" class="doux">Laisse vide pour partir maintenant.</p>
+    <label class="case"><input id="retour" type="checkbox"> Compter aussi le retour chez moi</label>
+    <button id="calculer" class="principal">Comparer</button>
+  </form>
+  <p id="etat" class="etat" role="status"></p>
+
+  <section id="resultat" hidden>
+    <p id="conseil"></p>
+    <label for="lieux" id="lieuxTitre">Destination trouvée</label>
+    <select id="lieux"></select>
+    <div id="options"></div>
+  </section>
+
+  <button id="garer" type="button">Je me gare ici</button>
+  <p class="doux">Retient ta position sur ce téléphone, pour repartir de là.</p>
+
+  <details id="reglages">
+    <summary>Ma borne, chez moi et mes temps</summary>
+    <form id="formReglages" autocomplete="off" novalidate>
+      <label for="borne">Ma borne d'autopartage</label>
+      <input id="borne" maxlength="300" placeholder="Adresse de la station">
+      <p id="borneTrouvee" class="doux"></p>
+      <label for="maison">Chez moi</label>
+      <input id="maison" maxlength="300" placeholder="Adresse">
+      <p id="maisonTrouvee" class="doux"></p>
+      <label for="acces">J'y vais</label>
+      <select id="acces"><option value="pied">À pied</option><option value="scooter">En scooter</option></select>
+      <fieldset>
+        <legend>Temps à prévoir, en minutes</legend>
+        <div class="temps">
+          <label for="t-prise">Prendre la voiture et la photographier</label><input id="t-prise" inputmode="numeric">
+          <label for="t-garer">Garer la voiture</label><input id="t-garer" inputmode="numeric">
+          <label for="t-rendre">Rendre la voiture</label><input id="t-rendre" inputmode="numeric">
+          <label for="t-garerScooter">Garer le scooter</label><input id="t-garerScooter" inputmode="numeric">
+          <label for="t-marge">Marge avant un rendez-vous</label><input id="t-marge" inputmode="numeric">
+        </div>
+      </fieldset>
+      <button class="principal">Garder ces réglages</button>
+      <p id="etatReglages" class="etat" role="status"></p>
+    </form>
+  </details>
+
+  <p class="doux">Pour calculer, ta position et les adresses utiles sont envoyées à TomTom. Elles ne vont pas dans Notion. Le temps en scooter vient d'un mode encore en test : compare-le à tes vrais trajets.</p>
+</main>
+<script type="module" src="route.js"></script>
+</body>
+</html>

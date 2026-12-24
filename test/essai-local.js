@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.js";
 import { creerFauxNotion } from "./faux-notion.js";
+import { creerFauxTomTom } from "./faux-tomtom.js";
 
 const PORT = 8788, CODE = "essai-local-essai-local-0", racine = new URL("../public/", import.meta.url);
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, t = (x) => (x ? [{ plain_text: x }] : []);
@@ -21,8 +22,9 @@ const fiches = Array.from({ length: 230 }, (_, n) => ({
 let panne = Number(process.env.PANNE || 0); // PANNE=2 : la 2e lecture de Sources échoue une fois
 const carnet = creerFauxNotion(); // trajets, notes et photos du module Carnet
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
+const tomtom = creerFauxTomTom(); // module « Y aller »
 globalThis.fetch = async (url, o = {}) => {
-  const rendu = await carnet.repondre(url, o);
+  const rendu = (await tomtom.repondre(url)) || (await carnet.repondre(url, o));
   if (rendu) return rendu;
   const u = new URL(url), corps = o.body && JSON.parse(o.body), bloc = /blocks\/([^/]+)/.exec(u.pathname)?.[1], page = /pages\/(.+)/.exec(u.pathname)?.[1];
   if (u.hostname === "www.youtube.com") return Response.json({ title: "Titre d'essai", author_name: "Chaîne d'essai" });
@@ -42,13 +44,13 @@ globalThis.fetch = async (url, o = {}) => {
 
 const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", webp: "image/webp", png: "image/png", woff2: "font/woff2", webmanifest: "application/manifest+json" };
 // Comme Cloudflare : la règle du carnet remplace celle de La Gare pour la politique de contenu.
-const [entetes, entetesCarnet] = readFileSync(new URL("_headers", racine), "utf8").split("/carnet/*").map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
+const [entetes, entetesCarnet, entetesRoute] = readFileSync(new URL("_headers", racine), "utf8").split(/^\/(?:carnet|route)\/\*$/m).map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
 const ASSETS = { async fetch(r) {
-  const nom = new URL(r.url).pathname.slice(1).replace(/^(carnet\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
-  if (!/^(carnet\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
-  try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
+  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|route)\/)?$/, "$1index.html"), propres = nom.startsWith("carnet/") ? entetesCarnet : nom.startsWith("route/") ? entetesRoute : {};
+  if (!/^((carnet|route)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...propres, "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
-const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS };
+const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", CLE_TOMTOM: "factice", ASSETS };
 createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
   const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);
