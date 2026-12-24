@@ -2,6 +2,7 @@
 import { adresseMiniature, identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
 import { blocsNote, creerBibliotheque } from "./bibliotheque.js";
 import { creerMorceaux } from "./morceaux.js";
+import { creerCarnet } from "./carnet.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -44,11 +45,11 @@ async function codeCorrect(essai, code) {
   return crypto.subtle.verify("HMAC", cle, await crypto.subtle.sign("HMAC", cle, octets(essai)), octets(code));
 }
 
-async function lireCorps(requete) {
+async function lireCorps(requete, maximum = 20000) {
   if (requete.headers.get("Origin") !== new URL(requete.url).origin) throw new Refus(403, "Origine refusée.");
   if (!(requete.headers.get("Content-Type") || "").startsWith("application/json")) throw new Refus(415, "Format refusé.");
   const texte = await requete.text();
-  if (texte.length > 20000) throw new Refus(413, "Le texte est trop long.");
+  if (texte.length > maximum) throw new Refus(413, "Le texte est trop long.");
   let corps;
   try { corps = JSON.parse(texte); } catch { throw new Refus(400, "Données illisibles."); }
   if (!corps || typeof corps !== "object" || Array.isArray(corps)) throw new Refus(400, "Données illisibles.");
@@ -83,6 +84,7 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
 const univers = creerGestionUnivers({ notion, Refus });
 const bibliotheque = creerBibliotheque({ notion, Refus });
 const chercherMorceaux = creerMorceaux({ Refus });
+const repondreCarnet = creerCarnet({ notion, Refus });
 
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
@@ -204,11 +206,23 @@ async function repondre(requete, env) {
   if (route === "POST /api/notes/modifier") return json(await bibliotheque.modifierNote(env, await lireCorps(requete)));
   if (route === "GET /api/morceaux") return json(await chercherMorceaux(url.searchParams.get("q")));
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
+  const carnet = url.pathname.startsWith("/api/carnet/") && (await repondreCarnet(env, requete, url, { json, lireCorps }));
+  if (carnet) return carnet;
   throw new Refus(404, "Adresse inconnue.");
+}
+
+// Secours : le partage arrive ici si le service worker n'est pas encore actif. Rien n'est lu ni gardé sans connexion.
+async function recevoirPartage(requete) {
+  const vers = (chemin, champs) => Response.redirect(new URL(chemin + "?" + new URLSearchParams(champs), requete.url).href, 303);
+  let f;
+  try { f = await requete.formData(); } catch { return vers("/", {}); }
+  if ([...f.getAll("images"), ...f.getAll("traces")].some((x) => typeof x !== "string" && x.size)) return vers("/carnet/", { perdu: "1" });
+  return vers("/", Object.fromEntries(["title", "text", "url"].map((c) => [c, String(f.get(c) || "").slice(0, 4000)])));
 }
 
 export default {
   async fetch(requete, env) {
+    if (requete.method === "POST" && new URL(requete.url).pathname === "/partager") return recevoirPartage(requete);
     if (!/^\/api(\/|$)/.test(new URL(requete.url).pathname)) return env.ASSETS.fetch(requete);
     try { return await repondre(requete, env); }
     catch (e) {

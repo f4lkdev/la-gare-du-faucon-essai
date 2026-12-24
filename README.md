@@ -1,4 +1,4 @@
-# La Gare (0.4.1)
+# La Gare (0.5.4)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -29,7 +29,7 @@ Changer `CODE_ACCES` déconnecte tous les appareils.
 ## Règles
 
 - Une source déjà présente est signalée, jamais ajoutée en double.
-- L'appli crée des fiches et n'en supprime aucune. Modifications possibles : ajouter une note, modifier ou supprimer une note signée David, et renommer. Renommer un univers ou une sous-branche remplace l'ancienne étiquette sur les fiches concernées.
+- Dans Sources, l'appli crée des fiches et n'en supprime aucune. Modifications possibles : ajouter une note, modifier ou supprimer une note signée David, et renommer. Renommer un univers ou une sous-branche remplace l'ancienne étiquette sur les fiches concernées.
 - Supprimer un univers le met à la corbeille de Notion. Les fiches gardent leurs étiquettes.
 - Un même nom ne sert qu'une fois, pour qu'un renommage ne touche que les bonnes fiches.
 - Tout changement est relu par une autre IA avant mise en service.
@@ -42,6 +42,20 @@ Changer `CODE_ACCES` déconnecte tous les appareils.
 - Modifier une note écrit le nouveau texte avant d'effacer l'ancien. Les notes des IA ne sont jamais changées.
 - Morceau : artiste et titre lus dans le titre de la vidéo. Extraits de 30 secondes par la recherche publique de Deezer (`src/morceaux.js`), réservés à un usage privé et non commercial.
 - Le lecteur YouTube (`youtube-nocookie.com`) n'est chargé qu'après un appui sur la miniature.
+
+## Module Carnet d'autopartage
+
+Trajets, notes et photos, dans deux bases Notion (« Trajets » et « Notes du carnet »). Le module tient dans `public/carnet/`, `src/carnet.js` et `test/carnet.test.js`.
+
+- La Gare ne lui fournit que la connexion, l'appel à Notion et l'habillage (`gare.css`). `pont.js` fait le lien entre les écrans et le serveur.
+- Les bases sont reconnues à leurs colonnes, parmi celles ouvertes à la connexion Notion : aucune adresse de base n'est écrite dans le code. Il faut ajouter les deux bases à la connexion « La Gare ».
+- Partager depuis Maps ou Waze ouvre le carnet, avec un bouton pour ranger le lien dans Sources. Partager une image ouvre toujours le carnet. Les autres liens vont dans Sources, comme avant.
+- Le menu Partager envoie en POST à `/partager`. `sw.js` le reçoit dans le téléphone ; `recevoirPartage` (serveur) prend le relais s'il n'est pas actif.
+- Les photos attendent sur le téléphone, puis partent dans Notion avec la note.
+- Tracé GPS : La Gare n'enregistre pas la position, Chrome la coupe en arrière-plan. Une application comme OpenTracks enregistre, puis partage un fichier GPX vers La Gare. `trace.js` met de côté la marche et les arrêts (moins de 10 km/h pendant 4 minutes), et chaque partie se corrige à la main. Le tracé reste dans Notion et n'entre jamais dans le bilan.
+- Un trajet a un usage (personnel, professionnel) et un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
+- Supprimer une note la met à la corbeille de Notion. Aucun trajet n'est supprimé.
+- Les adresses personnelles restent dans Notion, jamais dans ce dépôt.
 
 ## Miniatures
 

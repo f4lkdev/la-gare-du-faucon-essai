@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carnet d'autopartage</title>
+<meta name="theme-color" content="#1B0A33">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="carnet.css">
+<link rel="stylesheet" href="gare.css">
+<script src="../theme.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="titre"><a href="../" class="gare">La Gare</a><h1>Carnet d'autopartage</h1></div>
+  <nav aria-label="Écrans">
+    <button id="n-bib" aria-current="page"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h8v9H3zM13 4h8v5h-8zM13 12h8v8h-8zM3 16h8v4H3z"/></svg>Bibliothèque</button>
+    <button id="n-note"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>Noter</button>
+    <button id="n-traj"><svg class="i" viewBox="0 0 24 24"><path d="M4 17v-5l2-5h12l2 5v5zM4 12h16M7 17v2M17 17v2"/></svg>Trajets</button>
+    <button id="n-rap"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM9 17v-4M12 17V9M15 17v-6"/></svg>Bilan</button>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <section id="v-bib">
+    <div class="tools"><input type="search" id="q" aria-label="Chercher une note" placeholder="Chercher un mot, un lieu, un trajet"></div>
+    <div class="chips" id="chips"></div>
+    <div class="row" id="only" style="margin-bottom:12px" hidden><b id="only-n"></b><button id="only-x">Tout afficher</button></div>
+    <p class="mute" id="state" role="status">Chargement de tes notes…</p>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden>
+      <h2>Rien dans le carnet pour l'instant</h2>
+      <p>Choisis ce que tu veux noter. Tes derniers ajouts s'afficheront ici en images.</p>
+      <div class="signs" id="signs"></div>
+    </div>
+  </section>
+
+  <section id="v-note" hidden>
+    <form class="form" id="f" autocomplete="off">
+      <h2 id="f-h">Nouvelle note</h2>
+      <div class="types" id="types" role="group" aria-label="Type de note"></div>
+      <div>
+        <div class="row">
+          <button type="button" class="btn main" id="gal"><svg class="i" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M16 8h.01"/></svg>Ajouter depuis la galerie</button>
+          <button type="button" class="btn" id="cam"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v12H3zM12 9a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>Prendre une photo</button>
+        </div>
+        <input type="file" id="cam-i" accept="image/*" capture="environment" hidden>
+        <input type="file" id="gal-i" accept="image/*" multiple hidden>
+        <p class="mute" style="margin-top:10px">Prends plutôt tes photos avec l’appareil photo du téléphone : elles restent dans ta galerie et peuvent resservir ailleurs. Une photo prise ici peut ne pas y être.</p>
+        <p class="mute" id="ph-tip" style="margin-top:8px" hidden></p>
+        <div class="ph" id="ph" style="margin-top:12px"></div>
+      </div>
+      <div>
+        <div class="row" style="justify-content:space-between;margin-bottom:6px"><label for="text">Ta note</label><button type="button" class="btn" id="mic" aria-pressed="false" hidden>Dicter</button></div>
+        <textarea id="text" placeholder="Rayure à l'arrière droit, déjà là au départ"></textarea>
+        <p class="mute" id="live" hidden></p>
+      </div>
+      <div class="two" id="meter" hidden>
+        <label>Compteur (km)<input id="km" inputmode="numeric" placeholder="12480"></label>
+        <label>Batterie (%)<input id="bat" inputmode="numeric" placeholder="85"></label>
+      </div>
+      <label>Trajet concerné<select id="trip"><option value="">Aucun trajet</option></select></label>
+      <label id="tn-l" hidden>Nom du nouveau trajet<input id="tripNew" placeholder="Courses à Créteil"></label>
+      <label class="sw" id="go-l" hidden><input type="checkbox" id="stepOn" checked><span id="go-t"></span></label>
+      <div class="two">
+        <label>Lieu<input id="place" placeholder="Station, ville"></label>
+        <label>Lien<input id="link" inputmode="url" placeholder="https://"></label>
+      </div>
+      <div class="row">
+        <button class="main save" id="save" style="flex:1">Enregistrer la note</button>
+        <button type="button" id="cancel">Vider</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="v-traj" hidden>
+    <div class="sum" id="sum"></div>
+    <div class="row" style="margin-bottom:14px"><button class="main btn" id="t-new">Prévoir un trajet</button><button id="t-trace">Ajouter un tracé GPS</button><input type="file" id="t-gpx" hidden><button id="t-load">Actualiser</button><a id="t-notion" hidden target="_blank" rel="noopener">Ouvrir dans Notion</a></div>
+    <p class="mute" id="t-state" role="status">Lecture des trajets dans Notion…</p>
+    <div id="trips"></div>
+  </section>
+
+  <section id="v-rap" hidden>
+    <div class="rep">
+      <form id="rf" autocomplete="off">
+        <div><h2>Bilan à envoyer</h2><p class="mute" style="margin-top:6px">Tu choisis ce qui apparaît. L'aperçu montre tout ce que contiendra le PDF, rien d'autre.</p></div>
+        <div>
+          <div class="row" id="r-pre"><button type="button" data-p="15">15 derniers jours</button><button type="button" data-p="mois">Ce mois-ci</button><button type="button" data-p="tout">Depuis le début</button></div>
+          <div class="two" style="margin-top:12px"><label>Du<input type="date" id="r-from"></label><label>Au<input type="date" id="r-to"></label></div>
+        </div>
+        <label>Ton nom sur le bilan<input id="r-name" placeholder="Facultatif"></label>
+        <label>Introduction<textarea id="r-intro" placeholder="Facultatif"></textarea></label>
+        <div><h3>Trajets comptés</h3><p class="mute" id="r-tn"></p><div class="pick" id="r-trips"></div>
+          <label class="sw" style="margin-top:8px"><input type="checkbox" id="r-detail"><span>Afficher la liste des trajets, avec leur nom et leur date. Sinon, seuls les totaux apparaissent.</span></label></div>
+        <label>Ce qui a bien marché<textarea id="r-good" placeholder="Facultatif, une idée par ligne"></textarea></label>
+        <div><h3>Remarques et propositions</h3><p class="mute" id="r-in"></p><div class="pick" id="r-items"></div></div>
+        <label>Conclusion<textarea id="r-end" placeholder="Facultatif"></textarea></label>
+      </form>
+      <div style="display:grid;gap:14px">
+        <div class="row"><button class="main save" id="r-pdf" style="flex:1 1 200px">Télécharger le PDF</button><button id="r-copy" style="min-height:56px">Copier un texte de mail</button></div>
+        <p class="mute" id="r-st" role="status" hidden></p>
+        <div class="paper" id="paper" aria-label="Aperçu du bilan"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="d" aria-label="Note">
+  <div class="bar"><div class="row"><button id="d-prev">Précédente</button><button id="d-next">Suivante</button></div><button id="d-x">Fermer</button></div>
+  <div class="shots" id="d-shots" tabindex="0" aria-label="Photos"></div>
+  <div class="in" id="d-in"></div>
+  <div class="in row" style="display:flex;padding-top:0"><button id="d-edit">Modifier</button><button id="d-dl" hidden>Télécharger la photo</button><button id="d-del">Supprimer</button><button id="d-sync" class="yes" hidden>Renvoyer vers Notion</button></div>
+</dialog>
+
+<dialog id="td" aria-labelledby="td-h">
+  <form id="tf" autocomplete="off">
+    <div class="bar"><h2 id="td-h">Nouveau trajet</h2><button type="button" id="td-x">Fermer</button></div>
+    <div class="in" id="tf-shots" style="padding-bottom:0" hidden><div class="ph" id="tf-ph"></div><p class="mute">Cette capture sera gardée avec le trajet. Recopie les km et la durée, ou demande à Claude de les lire.</p></div>
+    <div class="in" id="tf-in"></div>
+    <div class="in" style="padding-top:0"><p class="warn" id="td-w" hidden></p><button class="main save" id="td-save">Enregistrer dans Notion</button></div>
+  </form>
+</dialog>
+<dialog id="pg" aria-labelledby="pg-h">
+  <div class="bar"><h2 id="pg-h">Trajet reçu</h2><button type="button" id="pg-x">Fermer</button></div>
+  <div class="in">
+    <p id="pg-t"></p>
+    <div class="ph" id="pg-i"></div>
+    <p class="mute" id="pg-s" role="status" hidden></p>
+    <button type="button" class="main save" id="pg-go">Je pars maintenant</button>
+    <button type="button" class="save" id="pg-plus">C'est pour plus tard</button>
+    <div id="pg-l" style="display:grid;gap:8px"></div>
+    <button type="button" id="pg-n">En faire une note</button>
+    <a id="pg-src" hidden>Ranger plutôt dans Sources</a>
+  </div>
+</dialog>
+<dialog id="tc" aria-labelledby="tc-h">
+  <div class="bar"><h2 id="tc-h">Tracé GPS</h2><button type="button" id="tc-x">Fermer</button></div>
+  <div class="in">
+    <p id="tc-t"></p>
+    <svg id="tc-d" class="carte" viewBox="0 0 320 220" role="img" aria-label="Forme du trajet"></svg>
+    <p class="mute">Trait plein : en voiture. Pointillés : à pied ou à l’arrêt, pas compté. Le compteur de la voiture reste la référence.</p>
+    <details id="tc-c"><summary>Corriger ce qui est compté</summary><p class="mute">Coche les moments où tu étais en voiture.</p><div id="tc-p" class="pick"></div></details>
+    <label id="tc-l">Ranger avec le trajet<select id="tc-s"></select></label>
+    <label id="tc-n">Nom du nouveau trajet<input id="tc-i"></label>
+    <button type="button" class="main save" id="tc-go">Enregistrer le tracé</button>
+    <p class="mute">Ce tracé montre d’où tu pars. Il reste dans ton Notion et n’entre jamais dans le bilan.</p>
+  </div>
+</dialog>
+<div id="msg" role="status" popover="manual"></div>
+
+<script type="module" src="pont.js"></script>
+</body>
+</html>
