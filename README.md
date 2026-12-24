@@ -1,4 +1,4 @@
-# La Gare (0.5.1)
+# La Gare (0.5.2)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -51,6 +51,7 @@ Trajets, notes et photos, dans deux bases Notion (« Trajets » et « Notes du c
 - Le menu Partager envoie en POST à `/partager`. `sw.js` le reçoit dans le téléphone ; `recevoirPartage` (serveur) prend le relais s'il n'est pas actif.
 - Les photos attendent sur le téléphone, puis partent dans Notion avec la note.
 - Tracé GPS : La Gare n'enregistre pas la position, Chrome la coupe en arrière-plan. Une application comme OpenTracks enregistre, puis partage un fichier GPX vers La Gare. `trace.js` met de côté la marche et les arrêts (moins de 10 km/h pendant 4 minutes), et chaque partie se corrige à la main. Le tracé reste dans Notion et n'entre jamais dans le bilan.
+- Rendez-vous de l'agenda, facultatif : ajouter dans Cloudflare un secret `AGENDA_ICAL` avec l'adresse iCal secrète de l'agenda. À l'ouverture, le carnet propose une fiche pour le prochain rendez-vous des 48 heures qui a un lieu. Seuls l'heure et le lieu quittent le serveur, et rien n'est enregistré sans accord. Cette adresse donne accès à tout l'agenda : jamais dans le dépôt.
 - Un trajet a un usage (personnel, professionnel) et un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
 - Supprimer une note la met à la corbeille de Notion. Aucun trajet n'est supprimé.
 - Les adresses personnelles restent dans Notion, jamais dans ce dépôt.

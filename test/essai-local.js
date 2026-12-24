@@ -22,6 +22,7 @@ let panne = Number(process.env.PANNE || 0); // PANNE=2 : la 2e lecture de Source
 const carnet = creerFauxNotion(); // trajets, notes et photos du module Carnet
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
 globalThis.fetch = async (url, o = {}) => {
+  if (String(url) === "https://agenda.exemple/essai.ics") return new Response(`BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:${new Date(Date.now() + 3 * 3600000).toISOString().replace(/[-:]|\.\d+/g, "")}\r\nSUMMARY:Titre privé\r\nLOCATION:Mairie de Créteil\\, 94000 Créteil\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
   const rendu = await carnet.repondre(url, o);
   if (rendu) return rendu;
   const u = new URL(url), corps = o.body && JSON.parse(o.body), bloc = /blocks\/([^/]+)/.exec(u.pathname)?.[1], page = /pages\/(.+)/.exec(u.pathname)?.[1];
@@ -48,7 +49,7 @@ const ASSETS = { async fetch(r) {
   if (!/^(carnet\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
   try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
-const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS };
+const env = { AGENDA_ICAL: "https://agenda.exemple/essai.ics", NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS };
 createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
   const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);

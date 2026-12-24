@@ -283,7 +283,7 @@ async function loadTrips(){
   try{
     let out=[],cur=null;for(let i=0;i<10;i++){const data={mode:'view',view_url:VIEW,page_size:100};if(cur)data.start_cursor=cur;const p=await call('notion-query-data-sources',{data});if(!Array.isArray(p.results))throw new Error('réponse inattendue');out=out.concat(p.results);if(!p.has_more||!p.next_cursor)break;cur=p.next_cursor}
     trips=out.map(t=>({...t,url:norm(t.url),start:t['date:Dates:start']||'',end:t['date:Dates:end']||''})).sort((a,b)=>(b.start||b['Ajouté le']||'').localeCompare(a.start||a['Ajouté le']||''));
-    tripsOk=true;seen=Date.now();renderTrips();tripsWait?.();if(PONT.adresseTrajets){$('t-notion').href=PONT.adresseTrajets;$('t-notion').hidden=false}if(!sending){guess();tripOptions()}if(!$('v-rap').hidden)renderRep();
+    tripsOk=true;seen=Date.now();renderTrips();paintRdv();tripsWait?.();if(PONT.adresseTrajets){$('t-notion').href=PONT.adresseTrajets;$('t-notion').hidden=false}if(!sending){guess();tripOptions()}if(!$('v-rap').hidden)renderRep();
   }catch(e){$('t-state').hidden=false;$('t-state').textContent='Notion ne répond pas : '+why(e)+'. Tes notes marchent quand même.'}
   $('t-load').disabled=false;
 }
@@ -384,6 +384,23 @@ $('tc-p').onchange=e=>{trace.parties[+e.target.dataset.i].pied=!e.target.checked
 $('tc-x').onclick=()=>$('tc').close();$('tc').addEventListener('close',()=>{tripsWait=null});
 $('t-trace').onclick=()=>$('t-gpx').click();$('t-gpx').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)gotTrace(f)};
 $('pg-x').onclick=()=>$('pg').close();$('pg').addEventListener('close',()=>{tripsWait=null});
+
+/* rendez-vous de l'agenda : proposé, jamais enregistré sans accord. Seuls l'heure et le lieu arrivent ici. */
+let rdvs=[];
+const rdvKey=r=>r.debut+' '+r.lieu, rdvOff=()=>{try{return JSON.parse(localStorage.getItem('carnet-rdv'))||[]}catch{return[]}};
+const rdvDone=r=>{const w=r.lieu.split(',')[0].trim().toLowerCase();return trips.some(t=>t.Statut!=='Annulé'&&t.start&&tday(t)===ymd(r.debut)&&(t["Lieu d'arrivée"]||'').toLowerCase().includes(w))};
+function paintRdv(){
+  const off=rdvOff(),r=rdvs.find(x=>new Date(x.debut)>Date.now()-18e5&&!off.includes(rdvKey(x))&&!rdvDone(x));
+  $('rdv').hidden=!r||!tripsOk;if(!r)return;
+  const d=ymd(r.debut),now=new Date(),t2=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1),when=d===ymd(now.toISOString())?'aujourd’hui':d===ymd(t2.toISOString())?'demain':day(r.debut,{weekday:'long'});
+  $('rdv').innerHTML=`<h3>Rendez-vous ${when} à ${hour(r.debut)}</h3><p>${esc(r.lieu)}</p><div class="row"><button class="main" data-a="now">Je pars maintenant</button><button data-a="plan">Préparer le trajet</button><button data-a="no">Pas ce trajet</button></div>`;
+  const base={Trajet:r.lieu.split(',')[0].trim().slice(0,80),"Lieu d'arrivée":r.lieu};
+  $('rdv').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(!a)return;
+    if(a==='no'){try{localStorage.setItem('carnet-rdv',JSON.stringify([...off,rdvKey(r)].slice(-50)))}catch{}rdvs=rdvs.filter(x=>x!==r);paintRdv();return}
+    go('trajets');openTrip(null,{...base,start:local(a==='now'?new Date().toISOString():r.debut)});
+    if(a==='now'){tripThen='go';$('td-save').textContent='Enregistrer et démarrer'}else say(`Le début est à l’heure du rendez-vous, ${hour(r.debut)}. Avance-le pour compter la route.`,10000)};
+}
+const loadRdv=async()=>{try{rdvs=await PONT.rendezVous();paintRdv()}catch(e){say('Agenda pas lu : '+why(e)+'.',8000)}};
 
 /* bilan */
 const REP={preset:'tout',from:'',to:'',name:'',intro:'',good:'',end:'',detail:false,trips:{},items:{},pics:{},edits:{}};
@@ -529,5 +546,5 @@ async function start(data){
     notes=sn.docs.map(d=>{const x=d.data();return{...x,photos:x.photos||[],at:x.at||'',trip:norm(x.trip),id:d.id}});if(!sn.metadata.fromCache){clearTimeout(late);ready=true}if(notes.length)$('state').hidden=true;renderLib();renderTrips();if(!$('v-rap').hidden)renderRep();
   },e=>{clearTimeout(late);$('state').hidden=false;$('state').textContent='Connexion au carnet perdue ('+why(e)+'). Recharge la page.'});
 }
-start({});received().catch(e=>say('Partage illisible : '+why(e)));
+start({});loadRdv();received().catch(e=>say('Partage illisible : '+why(e)));
 }

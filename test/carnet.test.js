@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import worker from "../src/worker.js";
 import { hoteItineraire, lireItineraire, lireLien, lireTexte } from "../public/carnet/itineraire.js";
 import { analyser, dessiner, kmVehicule, lireGpx, verifierTrace } from "../public/carnet/trace.js";
+import { rendezVous } from "../src/agenda.js";
 import { creerFauxNotion } from "./faux-notion.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test";
@@ -227,4 +228,52 @@ test("tracé : rangé dans le trajet, relu, corrigé, et refusé s'il est illisi
   const autre = await lire(await appeler("/api/carnet/trajets", { proprietes: { Trajet: "Sans tracé" } }));
   assert.equal((await appeler("/api/carnet/trace?trajet=" + autre.id)).status, 404);
   cookie = ""; assert.equal((await appeler("/api/carnet/trace?trajet=" + id)).status, 401);
+});
+
+const evenement = (...l) => ["BEGIN:VEVENT", ...l, "END:VEVENT"].join("\r\n");
+const agenda = (...e) => ["BEGIN:VCALENDAR", ...e, "END:VCALENDAR", ""].join("\r\n");
+const paris = (t) => Date.parse(t), rdv = (e, de, a) => rendezVous(agenda(...[e].flat()), paris(de), paris(a)).map((r) => r.debut);
+
+test("agenda : heure et lieu seulement, sans visio, journée entière ni rendez-vous annulé", () => {
+  const debut = "DTSTART:20270110T133000Z";
+  const l = rendezVous(agenda(
+    evenement("UID:1", debut, "DTEND:20270110T143000Z", "SUMMARY:Secret", "DESCRIPTION:Privé", "LOCATION:12 rue de la Paix\\, 75002 Pa", " ris\\nFrance", "BEGIN:VALARM", "TRIGGER:-PT30M", "DESCRIPTION:x", "END:VALARM"),
+    evenement("UID:2", debut, "LOCATION:https://meet.google.com/abc"), evenement("UID:3", debut, "SUMMARY:Sans lieu"),
+    evenement("UID:4", "DTSTART;VALUE=DATE:20270110", "LOCATION:Dieppe"), evenement("UID:5", debut, "STATUS:CANCELLED", "LOCATION:Rouen"),
+    evenement("UID:6", "DTSTART:20200110T133000Z", "LOCATION:Ancien")), paris("2027-01-10T08:00Z"), paris("2027-01-12T08:00Z"));
+  assert.deepEqual(l, [{ debut: "2027-01-10T13:30:00.000Z", fin: "2027-01-10T14:30:00.000Z", lieu: "12 rue de la Paix, 75002 Paris, France" }]);
+});
+
+test("agenda : répétitions, exceptions et heure d'été", () => {
+  const h = "DTSTART;TZID=Europe/Paris:20270105T100000", lieu = "LOCATION:Créteil"; // mardi
+  const hebdo = evenement("UID:a", h, "RRULE:FREQ=WEEKLY;BYDAY=TU", "EXDATE;TZID=Europe/Paris:20270112T100000", lieu);
+  assert.deepEqual(rdv(hebdo, "2027-01-10T00:00Z", "2027-01-20T00:00Z"), ["2027-01-19T09:00:00.000Z"]);
+  assert.deepEqual(rdv(hebdo, "2027-06-14T00:00Z", "2027-06-16T00:00Z"), ["2027-06-15T08:00:00.000Z"]);
+  const deplace = evenement("UID:a", "DTSTART;TZID=Europe/Paris:20270120T150000", "RECURRENCE-ID;TZID=Europe/Paris:20270119T100000", lieu);
+  assert.deepEqual(rdv([hebdo, deplace], "2027-01-18T00:00Z", "2027-01-21T00:00Z"), ["2027-01-20T14:00:00.000Z"]);
+  const regle = (r) => evenement("UID:b", h, "RRULE:" + r, lieu);
+  assert.equal(rdv(regle("FREQ=WEEKLY;INTERVAL=2"), "2027-01-06T00:00Z", "2027-02-05T00:00Z").length, 2);
+  assert.equal(rdv(regle("FREQ=DAILY;COUNT=3"), "2027-01-01T00:00Z", "2027-02-01T00:00Z").length, 3);
+  assert.equal(rdv(regle("FREQ=DAILY;UNTIL=20270107T090000Z"), "2027-01-01T00:00Z", "2027-02-01T00:00Z").length, 3);
+  assert.deepEqual(rdv(regle("FREQ=MONTHLY;BYDAY=1TU"), "2027-02-01T00:00Z", "2027-03-01T00:00Z"), ["2027-02-02T09:00:00.000Z"]);
+  assert.deepEqual(rdv(regle("FREQ=MONTHLY;BYDAY=-1FR"), "2027-02-01T00:00Z", "2027-03-01T00:00Z"), ["2027-02-26T09:00:00.000Z"]);
+  assert.equal(rdv(regle("FREQ=YEARLY"), "2028-01-01T00:00Z", "2028-02-01T00:00Z").length, 1);
+});
+
+test("agenda : facultatif, protégé par la connexion, et son adresse ne sort jamais", async () => {
+  const vrai = globalThis.fetch, secret = "https://calendar.google.com/calendar/ical/secret-123/basic.ics";
+  assert.deepEqual((await lire(await appeler("/api/carnet/rendezvous"))).rendezVous, []);
+  const quand = new Date(Date.now() + 3600000).toISOString().replace(/[-:]|\.\d+/g, "");
+  let reponse = () => new Response(agenda(evenement("UID:1", "DTSTART:" + quand, "SUMMARY:Titre privé", "LOCATION:Dieppe")));
+  globalThis.fetch = async (u, o) => (String(u) === secret ? reponse() : vrai(u, o));
+  try {
+    env.AGENDA_ICAL = secret;
+    const brut = await (await appeler("/api/carnet/rendezvous")).text();
+    assert.match(brut, /Dieppe/); assert.doesNotMatch(brut, /privé|secret-123/);
+    assert.equal(faux.pages.length, 0);
+    env.AGENDA_ICAL = secret + "?2"; reponse = () => new Response("", { status: 404 });
+    const panne = await lire(await appeler("/api/carnet/rendezvous"));
+    assert.equal(panne.statut, 502); assert.doesNotMatch(panne.erreur, /secret-123/);
+    cookie = ""; assert.equal((await appeler("/api/carnet/rendezvous")).status, 401);
+  } finally { globalThis.fetch = vrai; }
 });

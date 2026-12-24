@@ -213,7 +213,7 @@ const traces = {
 window.carnetPont = Object.assign(pont, {
   use: async (nom) => ({ db, assets, mcp, downloads, dictation })[nom] || null,
   photo: (id) => attente.get(id)?.url || (pages.has(id) ? `/api/carnet/photo/${pages.get(id)}/${encodeURIComponent(id)}` : ""),
-  traces, partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
+  rendezVous: async () => (await api("rendezvous")).rendezVous, traces, partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(() => {});
 const ecrans = document.createElement("script");

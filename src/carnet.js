@@ -2,6 +2,7 @@
 // Séparé du reste de La Gare : il ne reçoit que l'appel à Notion et la classe d'erreur.
 import { hoteItineraire } from "../public/carnet/itineraire.js";
 import { kmVehicule, verifierTrace } from "../public/carnet/trace.js";
+import { rendezVous } from "./agenda.js";
 
 const API = "https://api.notion.com/v1", VERSION = "2026-12-01";
 const MAX_PHOTO = 10 * 1024 * 1024, MAX_PHOTOS = 40;
@@ -320,6 +321,27 @@ export function creerCarnet({ notion, Refus }) {
     return { trace };
   }
 
+  // --- Agenda : facultatif, par l'adresse iCal secrète rangée dans AGENDA_ICAL. Rien n'est enregistré ici. ---
+
+  let agenda = null;
+  async function listerRendezVous(env) {
+    if (!env.AGENDA_ICAL) return { rendezVous: [] };
+    const maintenant = Date.now();
+    if (agenda?.cle !== env.AGENDA_ICAL || maintenant - agenda.lu > 5 * 60000) {
+      let r;
+      try {
+        const adresse = new URL(env.AGENDA_ICAL.trim());
+        if (adresse.protocol !== "https:") throw 0;
+        r = await fetch(adresse.href, { signal: AbortSignal.timeout(10000) });
+      } catch { throw new Refus(502, "L'agenda ne répond pas, ou son adresse AGENDA_ICAL n'est pas valable."); } // l'adresse est secrète : jamais dans le message
+      if (!r.ok) throw new Refus(502, "L'agenda refuse la lecture. Son adresse secrète a peut-être changé.");
+      const ics = await r.text();
+      if (!ics.includes("BEGIN:VCALENDAR")) throw new Refus(502, "L'adresse AGENDA_ICAL ne mène pas à un agenda.");
+      agenda = { cle: env.AGENDA_ICAL, lu: maintenant, liste: rendezVous(ics, maintenant - 3600000, maintenant + 49 * 3600000) };
+    }
+    return { rendezVous: agenda.liste.filter((x) => Date.parse(x.debut) > maintenant - 30 * 60000 && Date.parse(x.debut) < maintenant + 48 * 3600000).slice(0, 10) };
+  }
+
   // Un lien court de Google Maps ne dit rien : on suit ses redirections, uniquement chez Google et Waze.
   async function suivreLien(valeur) {
     let u;
@@ -348,6 +370,7 @@ export function creerCarnet({ notion, Refus }) {
       case "GET /api/carnet/trajets": return json(await listerTrajets(env, p.get("suite")));
       case "POST /api/carnet/trajets": return json(await enregistrerTrajet(env, await lire()), 201);
       case "POST /api/carnet/captures": return json(await ajouterCaptures(env, await lire()));
+      case "GET /api/carnet/rendezvous": return json(await listerRendezVous(env));
       case "GET /api/carnet/trace": return json(await lireTrace(env, p.get("trajet")));
       case "POST /api/carnet/trace": return json(await enregistrerTrace(env, await lire(600000)));
       case "GET /api/carnet/notes": return json(await listerNotes(env, p.get("suite")));
