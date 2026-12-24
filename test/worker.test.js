@@ -398,3 +398,8 @@ test("la page n'ouvre que le lecteur YouTube sans cookie", () => {
   const h = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
   assert.equal(/frame-src ([^;]+);/.exec(h)?.[1], "https://www.youtube-nocookie.com");
 });
+test("notes : listes et citations d'une note modifiée dans Notion lues en entier", async () => {
+  const cookie = await connexion(), b = (type, t) => ({ type, [type]: { rich_text: texte(t) } });
+  pages.push(video(200, { blocs: [b("heading_3", "📝 Note de David (24/12/2026 03:30)"), b("paragraph", "À voir :"), b("bulleted_list_item", "un"), b("numbered_list_item", "deux"), b("to_do", "trois"), b("quote", "quatre"), b("heading_2", "Analyse"), b("bulleted_list_item", "hors note")] }));
+  assert.deepEqual((await lireJson("/api/notes?id=" + id(200), cookie)).notes, [{ qui: "David", date: "24/12/2026 03:30", texte: "À voir :\n• un\n• deux\n• trois\nquatre" }]);
+});

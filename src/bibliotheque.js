@@ -5,6 +5,8 @@ import { cheminListe, enMorceaux, enTexte, texteBrut } from "./univers.js";
 const PAQUET = 100, MAX_NOTE = 10000, MAX_COPIE = 20000;
 const COLONNES = ["Titre", "URL", "Statut", "Plateforme", "ID source", "Chaîne / auteur", "Résumé", "Domaine", "Étiquettes", "Playlist"];
 const TITRE_NOTE = /^📝 Note de (.+?) \((.+)\)$/;
+// Une note modifiée dans Notion peut contenir des listes ou des citations. Tout autre bloc marque sa fin.
+const PUCES = ["bulleted_list_item", "numbered_list_item", "to_do"], DANS_NOTE = ["paragraph", "quote", ...PUCES];
 const sansTirets = (t) => String(t || "").replaceAll("-", "").toLowerCase();
 const heure = () => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(Date.now());
 
@@ -58,8 +60,8 @@ export function creerBibliotheque({ notion, Refus }) {
       for (const b of r.results || []) {
         const texte = texteBrut(b[b.type]?.rich_text), titre = b.type === "heading_3" && TITRE_NOTE.exec(texte.trim());
         if (titre) notes.push(note = { qui: titre[1], date: titre[2], texte: "" });
-        else if (b.type !== "paragraph") note = null; // fin de la note
-        else if (note && texte) note.texte += (note.texte && "\n") + texte;
+        else if (!DANS_NOTE.includes(b.type)) note = null;
+        else if (note && texte) note.texte += (note.texte && "\n") + (PUCES.includes(b.type) ? "• " : "") + texte;
       }
       suite = r.has_more ? r.next_cursor : "";
     } while (suite);
