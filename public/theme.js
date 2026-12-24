@@ -2,9 +2,10 @@
 // Chargé avant la page, pour qu'elle s'ouvre directement dans les bonnes couleurs.
 // Le choix reste sur l'appareil : rien n'est envoyé au serveur ni à Notion.
 window.themeGare = (() => {
-  const CLE = "gare-apparence", THEMES = ["violet", "tricolore", "graphite"], MODES = ["auto", "clair", "sombre"];
+  // « -2 » : le blanc et lavande devient le départ pour tous, même après un ancien choix.
+  const CLE = "gare-apparence-2", THEMES = ["lavande", "violet", "tricolore", "graphite"], MODES = ["auto", "clair", "sombre"];
   const systeme = matchMedia("(prefers-color-scheme: dark)");
-  let choix = { theme: "violet", mode: "sombre" };
+  let choix = { theme: "lavande", mode: "clair" };
   const garder = (c) => { if (THEMES.includes(c?.theme)) choix.theme = c.theme; if (MODES.includes(c?.mode)) choix.mode = c.mode; };
   try { garder(JSON.parse(localStorage.getItem(CLE))); } catch { /* stockage indisponible : couleurs de départ */ }
 

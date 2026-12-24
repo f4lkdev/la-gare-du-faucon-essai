@@ -1,7 +1,7 @@
 // Fenêtre « Apparence » : couleurs et mode clair ou sombre.
 import { dessinerIcone } from "./icones.js";
 
-const THEMES = [["violet", "Violet et or"], ["tricolore", "Signal tricolore"], ["graphite", "Graphite et lavande"]];
+const THEMES = [["lavande", "Blanc et lavande"], ["violet", "Violet et or"], ["tricolore", "Signal tricolore"], ["graphite", "Graphite et lavande"]];
 const MODES = [["auto", "Automatique"], ["clair", "Clair"], ["sombre", "Sombre"]];
 
 export function installerApparence($) {
