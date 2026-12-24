@@ -57,8 +57,8 @@
         <p class="mute" id="live" hidden></p>
       </div>
       <div class="two" id="meter" hidden>
-        <label>Compteur (km)<input id="km" inputmode="numeric" placeholder="12480"></label>
-        <label>Batterie (%)<input id="bat" inputmode="numeric" placeholder="85"></label>
+        <label>Compteur, facultatif<input id="km" inputmode="numeric" placeholder="12480"></label>
+        <label>Batterie %, facultatif<input id="bat" inputmode="numeric" placeholder="85"></label>
       </div>
       <label>Trajet concerné<select id="trip"><option value="">Aucun trajet</option></select></label>
       <label id="tn-l" hidden>Nom du nouveau trajet<input id="tripNew" placeholder="Courses à Créteil"></label>
@@ -75,6 +75,15 @@
   </section>
 
   <section id="v-traj" hidden>
+    <form class="vite" id="th" autocomplete="off" hidden>
+      <h2>Noter un trajet fait</h2>
+      <div class="row" id="th-l"></div>
+      <label class="mute" id="th-h" for="th-t"></label>
+      <input id="th-t" placeholder="Formation hier, 24 km en scooter">
+      <div class="row"><button class="main" id="th-go">Noter</button><button type="button" id="th-mic" aria-pressed="false" hidden>Dicter</button></div>
+      <p class="mute" id="th-live" hidden></p>
+      <div class="row" id="th-ok" hidden><p id="th-r" role="status"></p><button type="button" id="th-undo" hidden>Annuler</button><button type="button" id="th-edit" hidden>Modifier</button></div>
+    </form>
     <div class="sum" id="sum"></div>
     <div class="row" style="margin-bottom:14px"><button class="main btn" id="t-new">Prévoir un trajet</button><button id="t-trace">Ajouter un tracé GPS</button><input type="file" id="t-gpx" hidden><button id="t-load">Actualiser</button><a id="t-notion" hidden target="_blank" rel="noopener">Ouvrir dans Notion</a></div>
     <p class="mute" id="t-state" role="status">Lecture des trajets dans Notion…</p>

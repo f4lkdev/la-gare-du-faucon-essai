@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import worker from "../src/worker.js";
 import { hoteItineraire, lireItineraire, lireLien, lireTexte } from "../public/carnet/itineraire.js";
 import { analyser, dessiner, kmVehicule, lireGpx, verifierTrace } from "../public/carnet/trace.js";
+import { habituels, lirePhrase, refaire } from "../public/carnet/phrase.js";
 import { creerFauxNotion } from "./faux-notion.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test";
@@ -163,7 +164,7 @@ test("le partage de secours rend le lien à La Gare et signale une image perdue"
 });
 
 test("le code du module ne contient ni adresse de base, ni clé, ni adresse mail", () => {
-  for (const n of ["../src/carnet.js", "../public/carnet/pont.js", "../public/carnet/carnet.js", "../public/carnet/itineraire.js", "../public/carnet/index.html"]) {
+  for (const n of ["../src/carnet.js", "../public/carnet/pont.js", "../public/carnet/carnet.js", "../public/carnet/itineraire.js", "../public/carnet/phrase.js", "../public/carnet/index.html"]) {
     const s = readFileSync(new URL(n, import.meta.url), "utf8");
     assert.doesNotMatch(s, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{32}\b|ntn_|secret_|[\w.]+@[\w-]+\.(com|fr)/, n);
   }
@@ -227,4 +228,49 @@ test("tracé : rangé dans le trajet, relu, corrigé, et refusé s'il est illisi
   const autre = await lire(await appeler("/api/carnet/trajets", { proprietes: { Trajet: "Sans tracé" } }));
   assert.equal((await appeler("/api/carnet/trace?trajet=" + autre.id)).status, 404);
   cookie = ""; assert.equal((await appeler("/api/carnet/trace?trajet=" + id)).status, 401);
+});
+
+// Le jeudi 24 décembre 2026, à midi.
+const midi = new Date(2026, 11, 24, 12);
+const modeles = [
+  { Trajet: "École Voltaire", "Type de déplacement": "Formation", "Lieu d'arrivée": "Créteil", "Km prévus": 24, "Moyen de transport": "Scooter", Habituel: true, start: "2026-12-01", "Km départ": 100, Statut: "Terminé" },
+  { Trajet: "Dupont", "Type de déplacement": "Mission", Client: "Dupont", "Km prévus": 12, "Moyen de transport": "Scooter", Habituel: true, start: "2026-12-02", Statut: "Terminé" },
+];
+const dire = (t, h = modeles) => lirePhrase(t, { maintenant: midi, habituels: h });
+
+test("une phrase reconnaît le trajet habituel, le jour et les km", () => {
+  let r = dire("Formation hier");
+  assert.deepEqual([r.habituel?.Trajet, r.jour, r.valeurs["Km prévus"]], ["École Voltaire", "2026-12-23", undefined]);
+  r = dire("mission chez Dupont lundi, 15,5 km en scooter");
+  assert.deepEqual([r.habituel?.Trajet, r.jour, r.valeurs["Km prévus"], r.valeurs["Moyen de transport"], r.valeurs.Client], ["Dupont", "2026-12-21", 15.5, "Scooter", "Dupont"]);
+  assert.equal(dire("école Voltaire").jour, "2026-12-24");
+  assert.equal(dire("Voltaire et Dupont").habituel, null);
+});
+
+test("une phrase inconnue ne prend pas un trajet habituel pour un autre", () => {
+  let r = dire("Formation à Lyon le 3 décembre, 900 km en train");
+  assert.deepEqual([r.habituel, r.jour, r.valeurs["Lieu d'arrivée"], r.valeurs["Moyen de transport"]], [null, "2026-12-03", "Lyon", "Autre"]);
+  r = dire("prospection de Paris à Saint-Denis avant-hier");
+  assert.deepEqual([r.habituel, r.jour, r.valeurs["Lieu de départ"], r.valeurs["Lieu d'arrivée"], r.valeurs.Trajet, r.valeurs["Km prévus"]], [null, "2026-12-22", "Paris", "Saint-Denis", "Prospection à Saint-Denis", undefined]);
+  r = dire("mission chez Martin demain");
+  assert.deepEqual([r.habituel, r.avenir, r.jour, r.valeurs.Client, r.valeurs.Trajet], [null, true, "2026-12-25", "Martin", "Martin"]);
+  assert.equal(dire("client Durand lundi prochain").jour, "2026-12-28");
+  assert.equal(dire("à 50 km/h", []).valeurs["Km prévus"], undefined);
+  assert.equal(dire("  "), null);
+  assert.equal(dire("formation le 31 février"), null);
+});
+
+test("un trajet refait garde le nécessaire, sans compteur ni case Habituel", () => {
+  assert.deepEqual(refaire(modeles[0], "2026-12-24"), { Trajet: "École Voltaire", "Type de déplacement": "Formation", "Moyen de transport": "Scooter", "Lieu d'arrivée": "Créteil", "Km prévus": 24, Statut: "Terminé", "date:Dates:start": "2026-12-24", Usage: "Professionnel" });
+  assert.equal(refaire({ Trajet: "Courses", "Type de déplacement": "Perso", Client: "x" }, "2026-12-24").Client, undefined);
+  assert.equal(refaire({ Trajet: "x", Usage: "Professionnel" }, "2026-12-24").Usage, "Professionnel");
+  assert.deepEqual(habituels([...modeles, { ...modeles[0], start: "2026-12-20" }, { Trajet: "a" }, { Trajet: "b", Habituel: true, Statut: "Annulé" }]).map((t) => t.start), ["2026-12-20", "2026-12-02"]);
+});
+
+test("type, client et case Habituel sont écrits puis relus", async () => {
+  const p = { Trajet: "Dupont", "Type de déplacement": "Mission", Client: "Dupont", Habituel: true };
+  assert.equal((await appeler("/api/carnet/trajets", { proprietes: p })).status, 201);
+  const [t] = (await lire(await appeler("/api/carnet/trajets"))).trajets;
+  for (const k in p) assert.equal(t[k], p[k]);
+  assert.equal((await appeler("/api/carnet/trajets", { proprietes: { Trajet: "x", Habituel: "oui" } })).status, 400);
 });

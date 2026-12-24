@@ -101,7 +101,7 @@ const dirty=()=>!!(draft.id||draft.text||draft.km||draft.bat||draft.place||draft
 $('types').innerHTML=Object.keys(TYPES).map(t=>`<button type="button" class="sign t-${t}" data-t="${t}">${ic(t)}${nom(t)}</button>`).join('');
 function paint(){
   for(const b of $('types').children)b.setAttribute('aria-pressed',b.dataset.t===draft.type);
-  const m=draft.type==='depart'||draft.type==='retour';$('meter').hidden=!m;$('ph-tip').hidden=!m;$('ph-tip').textContent=TIPS[draft.type]||'';
+  $('ph-tip').textContent=TIPS[draft.type]||'';
   $('f-h').textContent=draft.id?'Modifier la note':'Nouvelle note';$('save').textContent=draft.id?'Enregistrer les changements':'Enregistrer la note';$('cancel').textContent=draft.id?'Annuler':'Vider';guess();if($('trip').value!==draft.trip)$('trip').value=draft.trip;paintStep();
 }
 function paintPhotos(){$('ph').innerHTML=draft.photos.map((p,i)=>`<div class="${p.bad?'ko':''}"><img src="${p.id?blob(p.thumb||p.id):esc(p.local||'')}" alt="Photo ${i+1}"><button type="button" data-i="${i}" aria-label="Retirer la photo ${i+1}">✕</button>${p.id?'':`<span>${p.bad?'Pas envoyée':'Envoi…'}</span>`}</div>`).join('')}
@@ -123,8 +123,9 @@ function step2(){
   if(draft.type==='retour'&&t&&(t.Statut==='En cours'||ahead(t)))return'end';return null;
 }
 function paintStep(){
+  const m=draft.type==='depart'||draft.type==='retour',c=trips.find(t=>t.url===draft.trip),auto=!c||isAuto(c);$('meter').hidden=!m||!auto&&!draft.km&&!draft.bat;$('ph-tip').hidden=!m||!auto;
   const s=step2();$('tn-l').hidden=draft.trip!=='new';$('go-l').hidden=!s;$('stepOn').checked=draft.stepOn;
-  $('go-t').textContent=s==='end'?'Je rends la voiture maintenant : le trajet passe en « Terminé », avec l’heure de fin.':'Je pars maintenant : le trajet passe en « En cours », avec l’heure de départ.';
+  $('go-t').textContent=s==='end'?(auto?'Je rends la voiture':'J’arrive')+' maintenant : le trajet passe en « Terminé », avec l’heure de fin.':'Je pars maintenant : le trajet passe en « En cours », avec l’heure de départ.';
 }
 function fill(){for(const k of ['text','km','bat','place','link','tripNew'])$(k).value=draft[k];guess();tripOptions();paint();paintPhotos()}
 function keep(){
@@ -164,7 +165,7 @@ $('f').onsubmit=async e=>{
   const m=draft.type==='depart'||draft.type==='retour',km=m?num(draft.km):null,bat=m?num(draft.bat):null;
   if(Number.isNaN(km)||km<0){say('Le compteur doit être un nombre, par exemple 12480.');$('km').focus();return}
   if(Number.isNaN(bat)||bat<0||bat>100){say('La batterie va de 0 à 100.');$('bat').focus();return}
-  if(!draft.text.trim()&&!draft.photos.length&&!draft.place.trim()&&!draft.link.trim()&&km==null&&bat==null){say('Ajoute au moins une photo ou quelques mots.');return}
+  if(!draft.text.trim()&&!draft.photos.length&&!draft.place.trim()&&!draft.link.trim()&&km==null&&bat==null&&!(draft.stepOn&&step2())){say('Ajoute au moins une photo ou quelques mots.');return}
   if(draft.trip==='new'&&!draft.tripNew.trim()){say('Donne un nom au nouveau trajet.');$('tripNew').focus();return}
   if(draft.trip==='new'&&!mcp){say('Notion n’est pas connecté : choisis « Aucun trajet », tu pourras relier la note plus tard.',9000);return}
   sending=true;$('save').disabled=true;$('save').textContent='Enregistrement…';for(const x of $('f').querySelectorAll('input,textarea,select,.ph button,#cam,#gal,#cancel,.types button'))x.disabled=true;
@@ -206,11 +207,13 @@ const F=[
   ['Trajet','text','Nom du trajet','Week-end à Dieppe'],
   ['Statut','sel','Statut',['Prévu','Réservé','En cours','Terminé','Annulé']],
   ['start','dt','Début'],['end','dt','Fin'],
+  ['Type de déplacement','sel','Type de déplacement',['Mission','Prospection','Formation','Perso']],['Client','text','Client','Nom du client'],
+  ['Habituel','chk','Trajet habituel : le proposer en un geste'],
   ['Itinéraire','text','Lien Google Maps ou Waze','https://'],
   ['Lieu de départ','text','Départ','Paris'],["Lieu d'arrivée",'text','Arrivée','Dieppe'],
   ['Km prévus','n','Km prévus en tout'],['Durée prévue (min)','dur','Durée de conduite','2 h 15'],
   ['Péages prévus (€)','n','Péages prévus (€)'],
-  ['Usage','sel','Usage',['Personnel','Professionnel']],['Moyen de transport','sel','Moyen de transport',['Autopartage','Scooter','Autre voiture','Autre']],
+  ['Moyen de transport','sel','Moyen de transport',['Autopartage','Scooter','Autre voiture','Autre']],
   ['Énergie','sel','Énergie',['Électrique','Hybride','Essence']],
   ['Motif','sel','Motif',['Courses','Démarches','Famille','Pro / formation','Bénévolat','Loisirs','Autre']],
   ['Véhicule','text','Modèle et immatriculation',''],['Station','text','Station',''],
@@ -226,17 +229,22 @@ const F=[
   ['Recharges','area','Recharges : lieu et durée'],['Remarques / incidents','area','Remarques et incidents'],["Piste d'amélioration",'area','Ce qui pourrait être mieux']
 ];
 const fid=k=>'tf-'+F.findIndex(f=>f&&f[0]===k);
-const field=f=>{const i=fid(f[0]);return `<label>${esc(f[2])}${f[1]==='sel'?`<select id="${i}"><option value="">À préciser</option>${f[3].map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:f[1]==='area'?`<textarea id="${i}" style="min-height:80px"></textarea>`:`<input id="${i}" ${f[1]==='dt'?'type="datetime-local"':f[1]==='n'?'inputmode="decimal"':`placeholder="${esc(f[3]||'')}"`}>`}</label>`};
-{const cut=F.indexOf(null),duo=a=>{let h='',i=0;while(i<a.length){if(['Trajet','Statut','Itinéraire'].includes(a[i][0])||a[i][1]==='area'){h+=field(a[i++]);continue}h+='<div class="two">'+field(a[i++])+(a[i]&&a[i][1]!=='area'?field(a[i++]):'')+'</div>'}return h};
+const field=f=>{const i=fid(f[0]);if(f[1]==='chk')return `<label class="sw"><input type="checkbox" id="${i}"><span>${esc(f[2])}</span></label>`;return `<label>${esc(f[2])}${f[1]==='sel'?`<select id="${i}"><option value="">À préciser</option>${f[3].map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:f[1]==='area'?`<textarea id="${i}" style="min-height:80px"></textarea>`:`<input id="${i}" ${f[1]==='dt'?'type="datetime-local"':f[1]==='n'?'inputmode="decimal"':`placeholder="${esc(f[3]||'')}"`}>`}</label>`};
+{const cut=F.indexOf(null),duo=a=>{let h='',i=0;while(i<a.length){if(['Trajet','Statut','Habituel','Itinéraire'].includes(a[i][0])||a[i][1]==='area'){h+=field(a[i++]);continue}h+='<div class="two">'+field(a[i++])+(a[i]&&a[i][1]!=='area'?field(a[i++]):'')+'</div>'}return h};
 $('tf-in').innerHTML=duo(F.slice(0,cut))+'<details><summary>Coûts et bilan, pour le rapport de fin</summary><div>'+duo(F.slice(cut+1))+'</div></details>'}
 const mins=s=>{s=String(s??'').trim().toLowerCase();if(!s)return null;let m=s.match(/^(\d+)\s*(?:h|:)\s*(\d{1,2})?\s*(?:m|mn|min)?$/);if(m)return+m[1]*60+(+m[2]||0);m=s.match(/^(\d+)\s*(?:m|mn|min)?$/);return m?+m[1]:NaN};
 const hm=n=>n==null||n===''?'':n<60?n+' min':Math.floor(n/60)+' h'+(n%60?' '+String(n%60).padStart(2,'0'):'');
 const local=s=>{if(!s)return'';const d=new Date(/^\d{4}-\d\d-\d\d$/.test(s)?s+'T00:00':s);if(isNaN(d))return'';const p=x=>String(x).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
-const tripVals=()=>Object.fromEntries(F.filter(Boolean).map(f=>[f[0],$(fid(f[0])).value]));
+const tripVals=()=>Object.fromEntries(F.filter(Boolean).map(f=>[f[0],f[1]==='chk'?$(fid(f[0])).checked:$(fid(f[0])).value]));
+const put=(k,v)=>{const x=$(fid(k));if(x)x.type==='checkbox'?x.checked=!!v:x.value=v??''};
+/* ce qui ne concerne que la voiture partagée ne s'affiche pas pour un autre moyen de transport */
+const CAR=['Énergie','Véhicule','Station','Km départ','Km retour','Batterie départ (%)','Batterie retour (%)'];
 /* sans moyen précisé, un trajet est en autopartage : c'est le cas des plus anciens */
 const isAuto=t=>!t['Moyen de transport']||t['Moyen de transport']==='Autopartage', isAlt=t=>isAuto(t)&&(t['Énergie']==='Hybride'||t['Énergie']==='Essence');
 function checkTrip(){
-  const v=tripVals(),w=[],a=new Date(v.start),b=new Date(v.end);
+  const v=tripVals(),w=[];$(fid('Client')).closest('label').hidden=v['Type de déplacement']!=='Mission';
+  for(const k of CAR)$(fid(k)).closest('label').hidden=!isAuto(v)&&(k==='Énergie'||!v[k]);
+  const a=new Date(v.start),b=new Date(v.end);
   if(isAuto(v)&&v.start&&v.end&&b-a>72*36e5)w.push('Plus de 3 jours consécutifs : au-delà, la charte prévoit le tarif classique à ta charge.');
   if(isAlt(v)&&v.Statut!=='Annulé'&&v.start&&trips.some(t=>t.url!==tripEdit&&isAlt(t)&&t.Statut!=='Annulé'&&t.start&&local(t.start).slice(0,7)===v.start.slice(0,7)))w.push('Tu as déjà un trajet essence ou hybride ce mois-ci : un seul par mois est pris en charge.');
   if(!tripEdit&&v.start){const x=trips.find(t=>(ahead(t)||t.Statut==='En cours')&&tday(t)===v.start.slice(0,10));if(x)w.push(`« ${x.Trajet||'Sans nom'} » existe déjà ce jour-là. Pour éviter un doublon, modifie-le plutôt.`)}
@@ -244,8 +252,8 @@ function checkTrip(){
 }
 function openTrip(t,vals){
   tripEdit=t?.url||null;$('td-h').textContent=t?'Modifier le trajet':'Nouveau trajet';
-  for(const f of F)if(f){const v=t?(f[1]==='dt'?local(t[f[0]]):f[1]==='dur'?hm(t[f[0]]):t[f[0]]??''):({Statut:'Prévu','Moyen de transport':'Autopartage','Énergie':'Électrique',Usage:'Personnel'})[f[0]]||'';$(fid(f[0])).value=v}
-  tripShots=[];tripThen=null;$('td-save').textContent='Enregistrer dans Notion';paintShots();tripWas=t?tripVals():{};if(vals)for(const k in vals)if($(fid(k)))$(fid(k)).value=vals[k];
+  for(const f of F)if(f){const v=t?(f[1]==='dt'?local(t[f[0]]):f[1]==='dur'?hm(t[f[0]]):t[f[0]]??''):({Statut:'Prévu','Moyen de transport':'Autopartage','Énergie':'Électrique','Type de déplacement':'Perso'})[f[0]]||'';put(f[0],v)}
+  tripShots=[];tripThen=null;$('td-save').textContent='Enregistrer dans Notion';paintShots();tripWas=t?tripVals():{};if(vals)for(const k in vals)put(k,vals[k]);
   checkTrip();$('td').showModal();$('td').scrollTop=0;
 }
 /* le lien donne le départ et l'arrivée ; un lien court est d'abord suivi par le serveur */
@@ -258,13 +266,16 @@ const iso=s=>{const d=new Date(s),o=-d.getTimezoneOffset(),p=x=>String(Math.floo
 $('tf').onsubmit=async e=>{
   e.preventDefault();const v=tripVals(),p={};
   if(!v.Trajet.trim()){say('Donne un nom au trajet, par exemple la destination.');$(fid('Trajet')).focus();return}
+  if(v['Type de déplacement']!=='Mission')v.Client='';
+  if(!tripEdit){if(!v['Moyen de transport']){say('Choisis le moyen de transport.');$(fid('Moyen de transport')).focus();return}if(!isAuto(v))v['Énergie']=''}
   if(v.end&&(!v.start||v.end<v.start)){say('La fin doit venir après le début.');$(fid('end')).focus();return}
-  for(const f of F){if(!f||f[1]==='dt')continue;const k=f[0];if(v[k]===(tripWas[k]??''))continue;
+  for(const f of F){if(!f||f[1]==='dt')continue;const k=f[0];if(f[1]==='chk'){if(v[k]!==(tripWas[k]??false))p[k]=v[k];continue}if(v[k]===(tripWas[k]??''))continue;
     if(f[1]==='n'){const x=num(v[k]);if(Number.isNaN(x)||x<0||(k.startsWith('Batterie')&&x>100)||(k==='Note /5'&&x>5)){say('Valeur à corriger : '+f[2]);$(fid(k)).closest('details')&&($(fid(k)).closest('details').open=true);$(fid(k)).focus();return}p[k]=x}
     else if(f[1]==='dur'){const x=mins(v[k]);if(Number.isNaN(x)){say('Écris la durée comme 2 h 15 ou 45 min.');$(fid(k)).focus();return}p[k]=x}
     else p[k]=v[k].trim()||null}
+  if(p['Type de déplacement'])p.Usage=PONT.phrase.usage(p['Type de déplacement']);
   if(p['Itinéraire']&&!web(p['Itinéraire'])){say('Le lien doit commencer par https://');$(fid('Itinéraire')).focus();return}
-  if(v.start!==(tripWas.start??'')||v.end!==(tripWas.end??'')){p['date:Dates:start']=v.start?iso(v.start):null;p['date:Dates:end']=v.end?iso(v.end):null;if(v.start)p['date:Dates:is_datetime']=1}
+  if(v.start!==(tripWas.start??'')||v.end!==(tripWas.end??'')){const jours=[v.start,v.end].every(s=>!s||s.endsWith('T00:00')),dt=s=>s?jours?s.slice(0,10):iso(s):null;p['date:Dates:start']=dt(v.start);p['date:Dates:end']=dt(v.end);if(v.start&&!jours)p['date:Dates:is_datetime']=1}
   if(!Object.keys(p).length&&!tripShots.length&&!tripThen){$('td').close();return}
   if(!mcp){say('Notion n’est pas connecté. Rouvre le carnet.',12000);return}
   $('td-save').disabled=true;$('td-save').textContent='Envoi à Notion…';
@@ -283,13 +294,16 @@ async function loadTrips(){
   try{
     let out=[],cur=null;for(let i=0;i<10;i++){const data={mode:'view',view_url:VIEW,page_size:100};if(cur)data.start_cursor=cur;const p=await call('notion-query-data-sources',{data});if(!Array.isArray(p.results))throw new Error('réponse inattendue');out=out.concat(p.results);if(!p.has_more||!p.next_cursor)break;cur=p.next_cursor}
     trips=out.map(t=>({...t,url:norm(t.url),start:t['date:Dates:start']||'',end:t['date:Dates:end']||''})).sort((a,b)=>(b.start||b['Ajouté le']||'').localeCompare(a.start||a['Ajouté le']||''));
-    tripsOk=true;seen=Date.now();renderTrips();tripsWait?.();if(PONT.adresseTrajets){$('t-notion').href=PONT.adresseTrajets;$('t-notion').hidden=false}if(!sending){guess();tripOptions()}if(!$('v-rap').hidden)renderRep();
+    tripsOk=true;seen=Date.now();renderTrips();paintQuick();tripsWait?.();if(PONT.adresseTrajets){$('t-notion').href=PONT.adresseTrajets;$('t-notion').hidden=false}if(!sending){guess();tripOptions()}if(!$('v-rap').hidden)renderRep();
   }catch(e){$('t-state').hidden=false;$('t-state').textContent='Notion ne répond pas : '+why(e)+'. Tes notes marchent quand même.'}
   $('t-load').disabled=false;
 }
 $('t-load').onclick=loadTrips;
 let seen=0;const fresh=()=>{if(document.visibilityState==='visible'&&mcp&&Date.now()-seen>20000&&!sending){seen=Date.now();loadTrips()}};document.addEventListener('visibilitychange',fresh);
 const km=t=>t['Km départ']!=null&&t['Km retour']!=null?t['Km retour']-t['Km départ']:null;
+/* sans compteur, un trajet terminé garde les km du tracé, ou ceux annoncés. Le bilan, lui, ne compte que le compteur. */
+const kmT=t=>km(t)??(t.Statut==='Terminé'?t['Km tracé']??t['Km prévus']??null:null);
+const genre=t=>t['Type de déplacement']==='Perso'?'':t['Type de déplacement']?[t['Type de déplacement'],t.Client].filter(Boolean).join(' '):t.Usage==='Professionnel'?'Professionnel':'';
 function plan(t){
   const a=t['Lieu de départ'],b=t["Lieu d'arrivée"],p=[t['Km prévus']!=null&&fr(t['Km prévus'])+' km prévus',t['Durée prévue (min)']!=null&&hm(t['Durée prévue (min)'])+' de conduite',t['Péages prévus (€)']!=null&&fr(t['Péages prévus (€)'])+' € de péages'].filter(Boolean).join(', ');
   const way=a&&b?`De ${a} à ${b}`:b?`Vers ${b}`:a?`Depuis ${a}`:'',txt=[way,p].filter(Boolean).join(' : '),L=[];
@@ -299,14 +313,14 @@ function plan(t){
 function renderTrips(){
   if(!tripsOk)return;
   const live=trips.filter(t=>t.Statut!=='Annulé'&&t.Statut!=='Prévu'),mo=local(new Date().toISOString()).slice(0,7),alt=live.filter(t=>isAlt(t)&&local(t.start).slice(0,7)===mo).length;
-  $('sum').innerHTML=[[live.length,live.length>1?'trajets':'trajet'],[live.reduce((s,t)=>s+(km(t)||0),0).toLocaleString('fr-FR'),'km parcourus'],[`${alt} sur 1`,'essence ou hybride ce mois-ci']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+  $('sum').innerHTML=[[live.length,live.length>1?'trajets':'trajet'],[live.reduce((s,t)=>s+(kmT(t)||0),0).toLocaleString('fr-FR'),'km parcourus'],[`${alt} sur 1`,'essence ou hybride ce mois-ci']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
   $('t-state').hidden=trips.length>0;$('t-state').textContent='Aucun trajet dans Notion pour l’instant. Prévois le premier ici, ou dis à Claude où tu vas avec une capture de ton GPS.';
   $('trips').innerHTML=trips.map((t,i)=>{const N=notes.filter(n=>n.trip===t.url),P=N.flatMap(n=>n.photos||[]);
     return`<article class="trip"><div class="row" style="justify-content:space-between"><h3>${esc(t.Trajet||'Sans nom')}</h3>${t.Statut?`<span class="st ${t.Statut==='En cours'?'on':''}">${esc(t.Statut)}</span>`:''}</div>
-    <p class="mute">${[t.start&&(day(t.start,{day:'numeric',month:'long',year:'numeric'})+(t.end&&day(t.end)!==day(t.start)?' au '+day(t.end,{day:'numeric',month:'long'}):'')),t.Usage==='Professionnel'&&'Professionnel',isAuto(t)?t['Énergie']:t['Moyen de transport'],t['Véhicule'],km(t)!=null&&km(t).toLocaleString('fr-FR')+' km'].filter(Boolean).map(esc).join(', ')||'Dates à préciser'}</p>
-    ${plan(t)}
+    <p class="mute">${[t.start&&(day(t.start,{day:'numeric',month:'long',year:'numeric'})+(t.end&&day(t.end)!==day(t.start)?' au '+day(t.end,{day:'numeric',month:'long'}):'')),genre(t),isAuto(t)?t['Énergie']:t['Moyen de transport'],t['Véhicule'],kmT(t)!=null&&fr(kmT(t))+' km',t.Habituel&&'trajet habituel'].filter(Boolean).map(esc).join(', ')||'Dates à préciser'}</p>
+    ${plan(km(t)==null&&kmT(t)!=null?{...t,'Km prévus':null}:t)}
     ${P.length?`<div class="strip">${P.slice(0,12).map(p=>`<img loading="lazy" src="${blob(p.thumb||p.id)}" alt="">`).join('')}</div>`:''}
-    <div class="row">${ahead(t)?`<button class="main" data-a="go" data-i="${i}">Partir</button>`:t.Statut==='En cours'?`<button class="main" data-a="back" data-i="${i}">Rendre la voiture</button>`:''}<button data-a="note" data-i="${i}">Ajouter une note</button>${N.length?`<button data-a="see" data-i="${i}">Voir ${N.length>1?'les '+N.length+' notes':'la note'}</button>`:''}${t.trace?`<button data-a="trace" data-i="${i}">Voir le tracé${t['Km tracé']!=null?' ('+fr(t['Km tracé'])+' km)':''}</button>`:''}<button data-a="edit" data-i="${i}">Modifier</button></div></article>`}).join('');
+    <div class="row">${ahead(t)?`<button class="main" data-a="go" data-i="${i}">Partir</button>`:t.Statut==='En cours'?`<button class="main" data-a="back" data-i="${i}">${isAuto(t)?'Rendre la voiture':'Terminer'}</button>`:''}<button data-a="note" data-i="${i}">Ajouter une note</button>${N.length?`<button data-a="see" data-i="${i}">Voir ${N.length>1?'les '+N.length+' notes':'la note'}</button>`:''}${t.trace?`<button data-a="trace" data-i="${i}">Voir le tracé${t['Km tracé']!=null?' ('+fr(t['Km tracé'])+' km)':''}</button>`:''}<button data-a="edit" data-i="${i}">Modifier</button></div></article>`}).join('');
 }
 $('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=trips[+b.dataset.i];
   if(b.dataset.a==='edit')openTrip(t);
@@ -496,14 +510,47 @@ $('r-copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(t);say('Texte copié. Colle-le dans ton mail et ajoute le PDF.')}catch{rst(t);$('r-st').style.whiteSpace='pre-wrap';say('Copie refusée : le texte est affiché au-dessus de l’aperçu.')}
 };
 
-/* dictée */
+/* noter un trajet déjà fait : un geste sur un trajet habituel, ou une phrase */
+let usual=[],quickOn=false,quickKey='',quickLast=null;
+function paintQuick(){
+  $('th').hidden=!tripsOk;usual=PONT.phrase.habituels(trips);
+  $('th-l').innerHTML=usual.map((t,i)=>`<button type="button" data-i="${i}">${esc(t.Trajet)}${t['Km prévus']!=null?`<small>${fr(t['Km prévus'])} km</small>`:''}</button>`).join('');
+  $('th-h').textContent=usual.length?'Touche un trajet habituel pour le noter aujourd’hui, ou dis-le en une phrase.':'Dis ou écris le trajet en une phrase. Coche « Trajet habituel » dans sa fiche pour le noter ensuite en un geste.';
+}
+const quickSay=(t,ok)=>{$('th-ok').hidden=!t;$('th-r').textContent=t;$('th-undo').hidden=$('th-edit').hidden=!ok};
+async function quick(model,jour,vals){
+  if(quickOn)return;const p=PONT.phrase.refaire(model,jour,vals),key=jour+p.Trajet,quand=jour===ymd(new Date().toISOString())?'aujourd’hui':'le '+day(jour,{weekday:'long',day:'numeric',month:'long'});
+  if(quickKey!==key&&trips.some(t=>t.Statut!=='Annulé'&&t.Trajet===p.Trajet&&tday(t)===jour)){quickKey=key;quickSay(`« ${p.Trajet} » est déjà là ${quand}. Recommence pour le noter une deuxième fois.`);return}
+  quickOn=true;quickKey='';quickSay('Envoi à Notion…');for(const b of $('th').querySelectorAll('button'))b.disabled=true;
+  try{const x=await call('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:p}],allow_async:false});quickLast=norm(x.pages[0].url);$('th-t').value='';
+    quickSay(['Noté : '+p.Trajet,quand,p['Km prévus']!=null&&fr(p['Km prévus'])+' km',genre(p),p['Moyen de transport']].filter(Boolean).join(', ')+'.',true);await loadTrips()}
+  catch(e){await loadTrips();quickSay('Notion n’a pas confirmé : '+why(e)+'. Regarde dans la liste avant de recommencer.')}
+  quickOn=false;for(const b of $('th').querySelectorAll('button'))b.disabled=false;
+}
+$('th-l').onclick=e=>{const b=e.target.closest('button');if(b)quick(usual[+b.dataset.i],ymd(new Date().toISOString()))};
+$('th').onsubmit=e=>{e.preventDefault();
+  const x=PONT.phrase.lirePhrase($('th-t').value,{habituels:usual});
+  if(!x){say('Écris par exemple : formation hier, 24 km en scooter.');$('th-t').focus();return}
+  if(x.habituel&&!x.avenir){quick(x.habituel,x.jour,x.valeurs);return}
+  /* rien de sûr : la fiche s'ouvre déjà remplie, et rien n'est enregistré avant son accord */
+  const v={...(x.habituel?PONT.phrase.refaire(x.habituel,x.jour,x.valeurs):{'Moyen de transport':'',...x.valeurs}),Statut:x.avenir?'Prévu':'Terminé',start:x.jour+'T00:00'};
+  if(v['Km prévus']!=null)v['Km prévus']=String(v['Km prévus']).replace('.',',');if(v['Durée prévue (min)']!=null)v['Durée prévue (min)']=hm(v['Durée prévue (min)']);
+  openTrip(null,v);$('th-t').value='';quickSay('')};
+$('th-undo').onclick=async()=>{if(!quickLast||quickOn)return;$('th-undo').disabled=true;
+  try{await call('notion-update-page',{page_id:pid(quickLast),command:'update_properties',allow_async:false,properties:{Statut:'Annulé'}});quickLast=null;quickSay('Annulé : ce trajet ne compte pas.');await loadTrips()}catch(e){say('Pas annulé : '+why(e)+'.')}$('th-undo').disabled=false};
+$('th-edit').onclick=()=>{const t=trips.find(x=>x.url===quickLast);if(t)openTrip(t)};
+
+/* dictée : un seul micro, pour la note ou pour la phrase d'un trajet */
 const use=n=>PONT.use(n)??Promise.resolve(null);
 use('dictation').then(d=>{
-  if(!d)return;let on=false;$('mic').hidden=false;
-  $('mic').onclick=()=>{if(on){d.stop().catch(()=>{});return}d.start().catch(e=>{if(e?.code==='not_granted')$('mic').hidden=true;say('Micro indisponible : utilise le micro de ton clavier.')})};
-  d.onPartial(({text})=>{$('live').hidden=!text;$('live').textContent=text||''});
-  d.onFinal(({text})=>{$('live').hidden=true;const t=(text||'').trim();if(t&&!sending){$('text').value=draft.text=(draft.text.trim()?draft.text.trim()+' ':'')+t;keep()}});
-  d.onState(({state})=>{on=state==='listening';$('mic').setAttribute('aria-pressed',on);$('mic').textContent=on?'Arrêter':'Dicter';if(!on)$('live').hidden=true});
+  if(!d)return;let on=false,to='mic',got=false;const M=['mic','th-mic'],live=()=>$(to==='mic'?'live':'th-live');
+  for(const m of M){$(m).hidden=false;$(m).onclick=()=>{if(on){d.stop().catch(()=>{});return}to=m;got=false;d.start().catch(e=>{if(e?.code==='not_granted')for(const x of M)$(x).hidden=true;say('Micro indisponible : utilise le micro de ton clavier.')})}}
+  d.onPartial(({text})=>{live().hidden=!text;live().textContent=text||''});
+  d.onFinal(({text})=>{live().hidden=true;const t=(text||'').trim();if(!t)return;
+    if(to==='th-mic'){$('th-t').value=($('th-t').value.trim()+' '+t).trim();got=true}
+    else if(!sending){$('text').value=draft.text=(draft.text.trim()?draft.text.trim()+' ':'')+t;keep()}});
+  d.onState(({state})=>{on=state==='listening';for(const m of M){const a=on&&m===to;$(m).setAttribute('aria-pressed',a);$(m).textContent=a?'Arrêter':'Dicter'}
+    if(!on){live().hidden=true;if(got){got=false;$('th').requestSubmit()}}});
 }).catch(()=>{});
 
 /* démarrage */
