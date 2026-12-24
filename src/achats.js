@@ -75,6 +75,19 @@ export function creerAchats({ notion, Refus }) {
     return { articles };
   }
 
+  // Le produit est déjà dans la liste : la fiche reçoit ce qui lui manque, et rien de ce qu'elle contient n'est remplacé.
+  async function completer(env, id, { type, reference, besoin, cible, prix, ou }) {
+    const a = lire(await notion(env, "/pages/" + id)), date = aujourdhui(), dernier = a.prix.at(-1);
+    const suite = besoin && !a.besoin.includes(besoin) ? [a.besoin, besoin].filter(Boolean).join("\n") : "";
+    const nouveau = prix && !a.illisibles.includes("Prix vus") && !(dernier?.date === date && dernier.montant === prix);
+    if (nouveau) faireDeLaPlace(a.prix);
+    const properties = {
+      ...colonnesInfos(!a.type && type, !a.reference && reference), ...(suite && { "Besoin / compatibilité": { rich_text: enMorceaux(suite) } }),
+      ...(cible && !a.cible && { "Prix cible (€)": { number: cible } }), ...(nouveau && colonnePrix([...a.prix, { date, montant: prix, ou }], a.meilleur)),
+    };
+    return Object.keys(properties).length ? lire(await notion(env, "/pages/" + id, { properties }, "PATCH")) : a;
+  }
+
   async function creer(env, corps) {
     const nom = verifierTexte(corps.nom, 150, "Produit").replace(/\s+/g, " "), lien = verifierLien(corps.lien), besoin = verifierTexte(corps.besoin, 2000, "Besoin");
     if (!nom) throw new Refus(400, "Donne un nom au produit.");
@@ -82,7 +95,7 @@ export function creerAchats({ notion, Refus }) {
     const type = verifierTexte(corps.type, 60, "Type de produit"), reference = verifierTexte(corps.reference, 120, "Référence");
     if (lien) {
       const { results } = await notion(env, cheminListe(base(env), COLONNES), { filter: { property: "Lien", url: { equals: lien } }, page_size: 1 });
-      if (results?.length) throw Object.assign(new Refus(409, "Ce lien est déjà dans ta shopping list."), { donnees: { article: lire(results[0]) } });
+      if (results?.length) return { article: await completer(env, results[0].id, { type, reference, besoin, cible, prix, ou: magasin(lien) }), deja: true };
     }
     const ou = magasin(lien);
     const page = await notion(env, "/pages", {

@@ -31,7 +31,7 @@ async function api(chemin, corps) {
   try { r = await fetch("/api/achats" + chemin, corps && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) }); }
   catch { throw new Error("Pas de connexion. Rien n'est perdu : réessaie."); }
   const donnees = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(donnees.erreur || "Erreur " + r.status), { statut: r.status, donnees });
+  if (!r.ok) throw Object.assign(new Error(donnees.erreur || "Erreur " + r.status), { statut: r.status });
   return donnees;
 }
 function gererErreur(e) {
@@ -134,11 +134,10 @@ function vueAjout() {
     for (const id of ["prix", "cible"]) if (brouillon[id]?.trim() && !lirePrix(brouillon[id])) { dire("Écris un prix, par exemple 19,90."); $(id).focus(); return; }
     occupe = true; dire("Enregistrement…", true);
     try {
-      const { article } = await api("", { nom: brouillon.nom, lien: brouillon.lien || "", besoin: brouillon.besoin || "", type: brouillon.type || "", reference: brouillon.reference || "", prix: brouillon.prix || "", cible: brouillon.cible || "", moment: brouillon.moment });
-      remplacer(article); garderBrouillon({}); dire("Mis de côté."); location.replace("#a-" + article.id);
+      const { article, deja } = await api("", { nom: brouillon.nom, lien: brouillon.lien || "", besoin: brouillon.besoin || "", type: brouillon.type || "", reference: brouillon.reference || "", prix: brouillon.prix || "", cible: brouillon.cible || "", moment: brouillon.moment });
+      remplacer(article); garderBrouillon({}); dire(deja ? "Déjà dans ta liste : fiche complétée." : "Mis de côté."); location.replace("#a-" + article.id);
     } catch (err) {
-      const deja = err.donnees?.article;
-      if (deja) { remplacer(deja); garderBrouillon({}); dire("Déjà dans ta liste : voici la fiche."); location.replace("#a-" + deja.id); } else gererErreur(err);
+      gererErreur(err);
     } finally { occupe = false; }
   };
   const besoin = champ("besoin", "J'en ai besoin pour", { rows: 3, maxlength: 2000 }, "textarea"), micro = el("button", { type: "button", classe: "micro" });

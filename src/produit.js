@@ -49,12 +49,13 @@ function montant(valeur) {
   const n = Math.round(Number(valeur) * 100) / 100;
   return n > 0 && n < 1e6 ? n : null;
 }
-function prixDe(produit) {
+// Sans devise indiquée, le prix ne compte que si la page parle d'euros.
+function prixDe(produit, enEuros) {
   const offres = liste(produit.offers).flatMap((o) => (o?.offers && !o.lowPrice ? liste(o.offers) : [o]));
   const neuves = offres.filter((o) => !/used|refurbished|damaged/i.test(String(o?.itemCondition || ""))); // un prix d'occasion n'est pas celui du neuf
   const prix = (neuves.length ? neuves : offres).flatMap((o) => {
     const detail = liste(o?.priceSpecification)[0], devise = o?.priceCurrency || detail?.priceCurrency;
-    const n = devise && devise !== "EUR" ? null : montant(o?.price ?? o?.lowPrice ?? detail?.price);
+    const n = (devise ? devise !== "EUR" : !enEuros) ? null : montant(o?.price ?? o?.lowPrice ?? detail?.price);
     return n ? [n] : [];
   });
   return prix.length ? Math.min(...prix) : null;
@@ -82,9 +83,10 @@ export function lireProduit(html, lien) {
   const type = nomDe(liste(p.category)[0], 200).split(/\s*[>/]\s*/).filter(Boolean).at(-1) || (p.name && chemin.at(-1)) || "";
   const marque = nomDe(liste(p.brand)[0], 40), de = (x) => nomDe(x.mpn, 60) || nomDe(x.model, 60) || nomDe(x.gtin13 ?? x.gtin, 60) || nomDe(x.sku, 60);
   const code = de(p) || de(variante);
-  const prixMeta = meta("product:price:currency") && meta("product:price:currency") !== "EUR" ? "" : meta("product:price:amount") || meta("og:price:amount");
+  const enEuros = /€|&euro;|&#8364;|\bEUR\b/i.test(html), devise = meta("product:price:currency") || meta("og:price:currency");
+  const prixMeta = (devise ? devise !== "EUR" : !enEuros) ? "" : meta("product:price:amount") || meta("og:price:amount");
   return {
-    nom: nom || nomDepuisLien(lien), prix: prixDe(p) || (liste(p.hasVariant).map(prixDe).filter(Boolean).sort((a, b) => a - b)[0] ?? null) || (prixMeta ? montant(prixMeta) : null),
+    nom: nom || nomDepuisLien(lien), prix: prixDe(p, enEuros) || (liste(p.hasVariant).map((v) => prixDe(v, enEuros)).filter(Boolean).sort((a, b) => a - b)[0] ?? null) || (prixMeta ? montant(prixMeta) : null),
     type: type.charAt(0).toUpperCase() + type.slice(1, 60),
     reference: code && marque && !cle(code).startsWith(cle(marque)) ? marque + " " + code : code || marque,
   };

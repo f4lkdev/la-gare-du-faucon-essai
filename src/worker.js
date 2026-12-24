@@ -240,7 +240,7 @@ export default {
     if (!/^\/api(\/|$)/.test(new URL(requete.url).pathname)) return env.ASSETS.fetch(requete);
     try { return await repondre(requete, env); }
     catch (e) {
-      if (e instanceof Refus) return json({ erreur: e.message, ...e.donnees }, e.statut);
+      if (e instanceof Refus) return json({ erreur: e.message }, e.statut);
       console.error("Erreur imprévue", e?.message);
       return json({ erreur: "Erreur imprévue dans La Gare." }, 500);
     }

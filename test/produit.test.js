@@ -22,8 +22,13 @@ test("type pris dans le fil d'Ariane, tailles au même prix, texte codé en HTML
 
 test("@graph, variantes, fourchette de prix et autre devise", () => {
   assert.equal(lireProduit(ld({ "@graph": [{ "@type": ["Product", "Thing"], name: "A", offers: { "@type": "AggregateOffer", lowPrice: "1299.00", priceCurrency: "EUR" } }] }), LIEN).prix, 1299);
-  assert.equal(lireProduit(ld({ "@type": "ProductGroup", name: "A", hasVariant: [{ "@type": "Product", offers: { price: 30 } }, { "@type": "Product", offers: { price: 25 } }] }), LIEN).prix, 25);
+  assert.equal(lireProduit(ld({ "@type": "ProductGroup", name: "A", hasVariant: [{ "@type": "Product", offers: { price: 30, priceCurrency: "EUR" } }, { "@type": "Product", offers: { price: 25, priceCurrency: "EUR" } }] }), LIEN).prix, 25);
   assert.equal(lireProduit(ld({ "@type": "Product", name: "A", offers: { price: 30, priceCurrency: "USD" } }), LIEN).prix, null);
+});
+
+test("sans devise, un prix ne compte que si la page parle d'euros", () => {
+  const sans = ld({ "@type": "Product", name: "A", offers: { price: 30 } }), og = '<meta property="og:title" content="A"><meta property="product:price:amount" content="30">';
+  for (const h of [sans, og]) { assert.equal(lireProduit(h, LIEN).prix, null); assert.equal(lireProduit(h + "<b>30&euro;</b>", LIEN).prix, 30); }
 });
 
 test("le prix du neuf passe avant celui de l'occasion", () => {
@@ -32,7 +37,7 @@ test("le prix du neuf passe avant celui de l'occasion", () => {
 });
 
 test("sans schema.org : Open Graph, puis l'adresse ; un bloc cassé ne gêne pas", () => {
-  const og = lireProduit(ld("{cassé") + `<meta property="og:title" content="Lampe d&eacute;co | Magasin"><meta content='19,90' property='product:price:amount'>`, LIEN);
+  const og = lireProduit(ld("{cassé") + `<meta property="og:title" content="Lampe d&eacute;co | Magasin"><meta content='19,90' property='product:price:amount'> 19,90 €`, LIEN);
   assert.equal(og.nom, "Lampe déco"); assert.equal(og.prix, 19.9);
   assert.deepEqual(lireProduit("<title>Un instant…</title>", LIEN), { nom: "Barre lumineuse magnetique 2000 mah", prix: null, type: "", reference: "" });
 });
@@ -52,7 +57,7 @@ test("seuls les sites publics sont lus", async () => {
 });
 
 test("lien court suivi, magasin fermé et retour à l'accueil : le nom reste, sans faux prix", async () => {
-  const court = "https://court.fr/d/abc", produit = ld({ "@type": "Product", name: "Lampe", offers: { price: 12 } });
+  const court = "https://court.fr/d/abc", produit = ld({ "@type": "Product", name: "Lampe", offers: { price: 12, priceCurrency: "EUR" } });
   reponses[court] = () => new Response(null, { status: 301, headers: { Location: LIEN } });
   reponses[LIEN] = () => page(produit); assert.equal((await chercherProduit(court)).prix, 12);
   reponses[LIEN] = () => page(produit, { status: 403 }); assert.deepEqual(await chercherProduit(court), { nom: "Barre lumineuse magnetique 2000 mah", prix: null, type: "", reference: "" });

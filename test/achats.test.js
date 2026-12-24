@@ -64,9 +64,16 @@ test("un produit est mis de côté avec son lien nettoyé et son premier prix", 
   assert.equal((await appeler("/api/achats")).articles.length, 1);
 });
 
-test("le même lien n'est pas ajouté deux fois : la fiche existante est rendue", async () => {
-  const a = await creer({ lien: "https://magasin.fr/a" }), r = await appeler("/api/achats", { nom: "Autre", moment: "Soldes", lien: "https://magasin.fr/a?utm_source=mail" });
-  assert.equal(r.statut, 409); assert.equal(r.article.id, a.id); assert.equal(faux.pages.length, 1);
+test("le même lien n'est pas ajouté deux fois : la fiche existante est complétée, rien n'est remplacé", async () => {
+  const a = await creer({ nom: "Ma lampe", lien: "https://magasin.fr/a", besoin: "Lire", prix: "20" });
+  const encore = () => appeler("/api/achats", { nom: "Autre", moment: "Pas pressé", lien: "https://magasin.fr/a?utm_source=mail", besoin: "Le soir", prix: "15", cible: "10", type: "Lampes", reference: "X1" });
+  const r = await encore(), b = r.article;
+  assert.equal(r.deja, true); assert.equal(b.id, a.id); assert.equal(faux.pages.length, 1);
+  assert.deepEqual([b.nom, b.moment, b.besoin, b.type, b.reference, b.cible, b.meilleur], ["Ma lampe", "Soldes", "Lire\nLe soir", "Lampes", "X1", 10, 15]);
+  assert.deepEqual(b.prix.map((p) => p.montant), [20, 15]);
+  const avant = faux.appels.length; assert.deepEqual((await encore()).article, b);
+  assert.ok(!faux.appels.slice(avant).some((x) => x.methode === "PATCH"));
+  poser("Prix vus", "illisible"); await appeler("/api/achats", { nom: "A", moment: "Soldes", lien: "https://magasin.fr/a", prix: "3" }); assert.equal(texte("Prix vus"), "illisible");
 });
 
 test("les saisies fausses sont refusées sans rien écrire", async () => {
