@@ -89,9 +89,15 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .ph span{position:absolute;inset:auto 0 0;background:#15181b;color:#fff;font-size:13px;text-align:center;padding:3px}
 .ph .ko span{background:var(--red)}
 .save{font-size:19px;font-weight:700;min-height:56px}
-#mic[aria-pressed=true]{background:var(--red);color:#fff}
+#mic[aria-pressed=true],#th-mic[aria-pressed=true]{background:var(--red);color:#fff}
 
 /* trajets */
+.vite{display:grid;gap:12px;margin-top:20px;padding:16px;border-radius:12px;background:var(--panel)}
+.vite h2{font-size:21px}.vite label{font-weight:400}
+.vite button:not(.main){background:var(--bg)}
+.vite button small{margin-left:8px;font-size:14px;font-weight:400}
+#th-r{flex:1 1 100%;font-weight:600;overflow-wrap:anywhere}
+.two:not(:has(>label:not([hidden]))){display:none}
 .sum{display:flex;flex-wrap:wrap;gap:10px 36px;padding:20px 0}
 .sum b{display:block;font-size:30px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}
 .trip{background:var(--panel);border-radius:8px;padding:16px;margin-bottom:10px;display:grid;gap:10px}
@@ -111,7 +117,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .rep form{display:grid;gap:18px}
 .pick{display:grid;gap:8px;margin-top:10px}
 .pick label,.sw{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border-radius:8px;padding:12px;font-weight:400;font-size:16px;line-height:1.35;overflow-wrap:anywhere;cursor:pointer}
-.rep input[type=checkbox],.form input[type=checkbox]{appearance:auto;width:24px;height:24px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--blue)}
+.rep input[type=checkbox],.form input[type=checkbox],#tf input[type=checkbox]{appearance:auto;width:24px;height:24px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--blue)}
 .pick .sub{margin-left:36px}
 .paper{background:#fff;color:#15181b;padding:clamp(18px,4vw,36px);border-radius:4px;font-size:15px;display:grid;gap:10px;overflow-wrap:anywhere}
 .paper h2{font-size:26px}.paper h3{font-size:18px;color:#0b4ea2;margin-top:12px}

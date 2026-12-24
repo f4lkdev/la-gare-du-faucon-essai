@@ -2,6 +2,7 @@
 // carnet.js ne connaît que ce qui est exposé ici : on peut brancher un autre stockage sans le modifier.
 import { hoteItineraire, lireItineraire } from "./itineraire.js";
 import { analyser, dessiner, kmVehicule, lireGpx } from "./trace.js";
+import { habituels, lirePhrase, refaire, usage } from "./phrase.js";
 import { lirePartage } from "../partage.js";
 
 const recherche = location.search, arrivee = new URLSearchParams(recherche);
@@ -213,7 +214,7 @@ const traces = {
 window.carnetPont = Object.assign(pont, {
   use: async (nom) => ({ db, assets, mcp, downloads, dictation })[nom] || null,
   photo: (id) => attente.get(id)?.url || (pages.has(id) ? `/api/carnet/photo/${pages.get(id)}/${encodeURIComponent(id)}` : ""),
-  traces, partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
+  phrase: { habituels, lirePhrase, refaire, usage }, traces, partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(() => {});
 const ecrans = document.createElement("script");

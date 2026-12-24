@@ -1,4 +1,4 @@
-# La Gare (0.5.1)
+# La Gare (0.5.3)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -51,7 +51,10 @@ Trajets, notes et photos, dans deux bases Notion (« Trajets » et « Notes du c
 - Le menu Partager envoie en POST à `/partager`. `sw.js` le reçoit dans le téléphone ; `recevoirPartage` (serveur) prend le relais s'il n'est pas actif.
 - Les photos attendent sur le téléphone, puis partent dans Notion avec la note.
 - Tracé GPS : La Gare n'enregistre pas la position, Chrome la coupe en arrière-plan. Une application comme OpenTracks enregistre, puis partage un fichier GPX vers La Gare. `trace.js` met de côté la marche et les arrêts (moins de 10 km/h pendant 4 minutes), et chaque partie se corrige à la main. Le tracé reste dans Notion et n'entre jamais dans le bilan.
-- Un trajet a un usage (personnel, professionnel) et un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
+- Déplacements : mission (avec le client), prospection, formation ou perso. L'usage (professionnel, personnel) s'en déduit.
+- Un trajet coché « Habituel » sert de modèle : un geste, ou une phrase écrite ou dictée, crée un trajet terminé avec les mêmes informations. `phrase.js` lit la phrase dans le téléphone. Si le trajet habituel n'est pas reconnu, la fiche s'ouvre remplie et rien n'est enregistré avant l'accord.
+- Le compteur est facultatif partout. Sans compteur, la liste reprend les km du tracé ou les km prévus. Le bilan ne compte que le compteur.
+- Un trajet a aussi un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
 - Supprimer une note la met à la corbeille de Notion. Aucun trajet n'est supprimé.
 - Les adresses personnelles restent dans Notion, jamais dans ce dépôt.
 

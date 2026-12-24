@@ -10,7 +10,7 @@ const REGLAGES = "Réglages du bilan", ID_REGLAGES = "bilan";
 
 // Colonnes de la base des trajets que le carnet lit et écrit.
 const TRAJET = {
-  Trajet: "title", Statut: "select", Dates: "date", Usage: "select", "Moyen de transport": "select", "Énergie": "select", Motif: "select",
+  Trajet: "title", Statut: "select", Dates: "date", Usage: "select", "Type de déplacement": "select", Client: "rich_text", Habituel: "checkbox", "Moyen de transport": "select", "Énergie": "select", Motif: "select",
   "Itinéraire": "url", "Lieu de départ": "rich_text", "Lieu d'arrivée": "rich_text", "Km prévus": "number", "Durée prévue (min)": "number", "Péages prévus (€)": "number",
   "Véhicule": "rich_text", Station: "rich_text", "Km départ": "number", "Km retour": "number", "Batterie départ (%)": "number", "Batterie retour (%)": "number",
   "Jours facturés": "number", "Péages (€)": "number", "Coût recharges (€)": "number", "Coût évité (€)": "number", "Sans cette voiture": "select", "Note /5": "number",
@@ -19,7 +19,7 @@ const TRAJET = {
 };
 const NOTE = ["Note", "Type", "Date", "Texte", "Trajet", "Compteur (km)", "Batterie (%)", "Lieu", "Lien", "Photos", "Miniatures", "Technique", "Identifiant"];
 // Une base est reconnue à ses colonnes : ni son nom ni son adresse ne sont écrits dans le code.
-const RECONNAITRE = { trajets: ["Trajet", "Statut", "Dates", "Km départ", "Itinéraire", "Captures", "Tracé", "Km tracé"], notes: NOTE };
+const RECONNAITRE = { trajets: ["Trajet", "Statut", "Dates", "Km départ", "Itinéraire", "Captures", "Tracé", "Km tracé", "Type de déplacement", "Habituel"], notes: NOTE };
 const NOM_BASE = { trajets: "des trajets", notes: "« Notes du carnet »" };
 
 const nu = (t) => String(t || "").replaceAll("-", "").toLowerCase();
@@ -114,6 +114,7 @@ export function creerCarnet({ notion, Refus }) {
       const type = TRAJET[nom];
       if (!type || type === "date") throw new Refus(400, `Colonne inconnue : ${nom.slice(0, 40)}.`);
       if (type === "number") props[nom] = { number: nombre(v, nom) };
+      else if (type === "checkbox") { if (typeof v !== "boolean") throw new Refus(400, `« ${nom} » est illisible.`); props[nom] = { checkbox: v }; }
       else if (type === "url") props[nom] = { url: adresseWeb(v, nom) };
       else if (type === "select") { const n = texte(v, 60, nom); props[nom] = { select: n ? { name: n } : null }; }
       else { const t = texte(v, 5000, nom); if (type === "title" && !t) throw new Refus(400, "Donne un nom au trajet."); props[nom] = { [type]: enTexte(t) }; }
