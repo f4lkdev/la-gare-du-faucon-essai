@@ -59,9 +59,10 @@ export function installerGlisser(racine, poser) {
     clearTimeout(minuteur); prise = null;
     if (!tenu) return;
     bloc.classList.remove("tenu"); bloc.style.transform = "";
-    // Le relâchement ne doit pas ouvrir le module.
-    const avaler = (e) => { e.preventDefault(); e.stopPropagation(); };
-    addEventListener("click", avaler, { capture: true, once: true }); setTimeout(() => removeEventListener("click", avaler, true), 50);
+    // Le relâchement ne doit pas ouvrir le module. L'attente s'arrête au toucher suivant, qui est un vrai geste ; le clavier (detail 0) passe toujours.
+    const fin = () => { removeEventListener("click", avaler, true); removeEventListener("pointerdown", fin, true); };
+    const avaler = (e) => { if (e.detail) { e.preventDefault(); e.stopPropagation(); fin(); } };
+    addEventListener("click", avaler, true); addEventListener("pointerdown", fin, true);
     if (bouge && bloc.isConnected) poser(zone, blocsDe(zone).map((e) => e.dataset.bloc));
   }
 
