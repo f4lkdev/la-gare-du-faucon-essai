@@ -1,4 +1,4 @@
-# La Gare (0.5.7)
+# La Gare (0.5.9)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -63,7 +63,10 @@ Produits mis de côté, prix notés et comparaison, dans la base Notion « Achat
 
 - La base doit être ajoutée à la connexion Notion « La Gare ».
 - Colonnes remplies par La Gare, lisibles dans Notion : « Prix vus » (`date | prix | magasin`), « Critères » (un par ligne), « Comparaison » (`nom | prix | critère : oui ; critère : non`). Une ligne illisible bloque l'écriture de sa colonne, pour ne rien effacer.
-- Les prix se notent à la main : La Gare ne lit pas les pages des magasins.
+- À l'ajout, et avec « Lire le prix du jour », le serveur lit la page du magasin une fois (`src/produit.js`) : nom, prix en euros, type et référence publiés en schema.org ou Open Graph. Aucune lecture automatique ni régulière.
+- Un magasin qui refuse n'est pas contourné : le nom vient alors de l'adresse, et le prix se note à la main. Seuls les sites publics sont lus, redirections comprises.
+- « Type de produit » et « Référence » : deux colonnes de texte, jamais remplacées une fois remplies.
+- « Retirer le dernier prix » l'enlève et recalcule le meilleur prix.
 - Aucun article n'est supprimé : « Acheté » et « Abandonné » le rangent dans « Réglés ».
 - Dates des soldes : `SOLDES` dans `public/achats/suivi.js`, à compléter à chaque saison.
 

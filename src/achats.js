@@ -1,9 +1,10 @@
 // Shopping list : lit et complète la base Notion « Achats & veille prix ». Aucun article n'est supprimé.
 import { simplifierLien } from "../public/partage.js";
 import { ecrireComparaison, ecrirePrixVus, lireComparaison, lireCriteres, lirePrix, lirePrixVus, MAX, MOMENTS, nettoyerNom, STATUTS } from "../public/achats/suivi.js";
+import { chercherProduit } from "./produit.js";
 import { cheminListe, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
-const COLONNES = ["Article", "Lien", "Besoin / compatibilité", "Prix cible (€)", "Meilleur prix vu (€)", "Moment d'achat", "Statut", "Dernière vérif", "Où", "Prix vus", "Critères", "Comparaison"];
+const COLONNES = ["Article", "Lien", "Besoin / compatibilité", "Prix cible (€)", "Meilleur prix vu (€)", "Moment d'achat", "Statut", "Dernière vérif", "Où", "Prix vus", "Critères", "Comparaison", "Type de produit", "Référence"];
 const sansTirets = (t) => String(t || "").replaceAll("-", "").toLowerCase();
 const aujourdhui = () => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
@@ -20,7 +21,7 @@ export function creerAchats({ notion, Refus }) {
     return {
       id: page.id, notion: page.url || "", nom: texteBrut(p.Article.title).trim() || "Sans nom", lien: /^https?:\/\//i.test(lien) ? lien : "",
       besoin: texte("Besoin / compatibilité"), cible: p["Prix cible (€)"].number, meilleur, moment: p["Moment d'achat"].select?.name || "", statut: p.Statut.select?.name || "À étudier",
-      prix: vus.prix, criteres: lireCriteres(texte("Critères")), produits: comparaison.produits,
+      type: texte("Type de produit"), reference: texte("Référence"), corrigible: Boolean(texte("Prix vus")), prix: vus.prix, criteres: lireCriteres(texte("Critères")), produits: comparaison.produits,
       illisibles: [vus.illisible && "Prix vus", comparaison.illisible && "Comparaison"].filter(Boolean),
     };
   }
@@ -47,6 +48,10 @@ export function creerAchats({ notion, Refus }) {
     try { if (typeof valeur !== "string" || valeur.length > 2000) throw 0; return simplifierLien(valeur); } catch { throw new Refus(400, "Ce lien n'est pas valable."); }
   }
 
+  // Infos lues sur la page du magasin, ou écrites à la main à l'ajout.
+  const colonnesInfos = (type, reference) => ({ ...(type && { "Type de produit": { rich_text: enTexte(type) } }), ...(reference && { "Référence": { rich_text: enTexte(reference) } }) });
+  const magasin = (lien) => { try { return new URL(lien).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
   const colonnePrix = (prix, ancien) => ({
     "Prix vus": { rich_text: enMorceaux(ecrirePrixVus(prix)) }, "Dernière vérif": { date: { start: prix.at(-1).date } },
     "Meilleur prix vu (€)": { number: Math.min(...prix.map((p) => p.montant), ancien || Infinity) },
@@ -67,16 +72,17 @@ export function creerAchats({ notion, Refus }) {
     const nom = verifierTexte(corps.nom, 150, "Produit").replace(/\s+/g, " "), lien = verifierLien(corps.lien), besoin = verifierTexte(corps.besoin, 2000, "Besoin");
     if (!nom) throw new Refus(400, "Donne un nom au produit.");
     const moment = verifierChoix(corps.moment, MOMENTS), prix = corps.prix ? verifierPrix(corps.prix) : null, cible = corps.cible ? verifierPrix(corps.cible) : null;
+    const type = verifierTexte(corps.type, 60, "Type de produit"), reference = verifierTexte(corps.reference, 120, "Référence");
     if (lien) {
       const { results } = await notion(env, cheminListe(base(env), COLONNES), { filter: { property: "Lien", url: { equals: lien } }, page_size: 1 });
       if (results?.length) throw Object.assign(new Refus(409, "Ce lien est déjà dans ta shopping list."), { donnees: { article: lire(results[0]) } });
     }
-    const ou = lien ? new URL(lien).hostname.replace(/^www\./, "") : "";
+    const ou = magasin(lien);
     const page = await notion(env, "/pages", {
       parent: { type: "data_source_id", data_source_id: base(env) },
       properties: {
         Article: { title: enTexte(nom) }, "Besoin / compatibilité": { rich_text: enMorceaux(besoin) }, "Où": { rich_text: enTexte(ou) },
-        "Moment d'achat": { select: { name: moment } }, Statut: { select: { name: "À étudier" } }, "Prix cible (€)": { number: cible },
+        "Moment d'achat": { select: { name: moment } }, Statut: { select: { name: "À étudier" } }, "Prix cible (€)": { number: cible }, ...colonnesInfos(type, reference),
         ...(lien && { Lien: { url: lien } }), ...(prix && colonnePrix([{ date: aujourdhui(), montant: prix, ou }])),
       },
     });
@@ -93,13 +99,39 @@ export function creerAchats({ notion, Refus }) {
     const produit = () => { const p = a.produits.find((x) => x.nom === corps.produit); if (!p) throw new Refus(404, "Ce produit n'est plus dans la comparaison."); return p; };
     const colonneComparaison = () => ({ Comparaison: { rich_text: enMorceaux(ecrireComparaison(a.produits)) } });
     const colonneCriteres = () => ({ "Critères": { rich_text: enMorceaux(a.criteres.join("\n")) } });
-    let properties;
+    let properties, lecture = {};
     switch (corps.action) {
       case "prix": {
         lisible("Prix vus");
         const montant = verifierPrix(corps.prix), date = aujourdhui(), ou = nettoyerNom(verifierTexte(corps.ou, 60, "Magasin"));
         if (a.prix.length >= MAX.prix) a.prix.splice(1, 1); // le premier prix, d'avant les soldes, reste
         properties = colonnePrix([...a.prix, { date, montant, ou }], a.meilleur);
+        break;
+      }
+      // Prix du jour lu sur la page. Le type et la référence ne remplacent jamais ce qui est déjà écrit.
+      case "lire-page": {
+        lisible("Prix vus");
+        if (!a.lien) throw new Refus(400, "Cette fiche n'a pas de lien.");
+        const lu = await chercherProduit(a.lien), date = aujourdhui(), dernier = a.prix.at(-1);
+        const infos = colonnesInfos(!a.type && lu.type, !a.reference && lu.reference);
+        const nouveau = lu.prix && !(dernier?.date === date && dernier.montant === lu.prix);
+        if (!lu.prix && !Object.keys(infos).length) throw new Refus(422, "Ce magasin ne se laisse pas lire. Note le prix à la main.");
+        if (nouveau && a.prix.length >= MAX.prix) a.prix.splice(1, 1);
+        properties = { ...infos, ...(nouveau && colonnePrix([...a.prix, { date, montant: lu.prix, ou: magasin(a.lien) }], a.meilleur)) };
+        lecture = { prixLu: lu.prix };
+        if (!Object.keys(properties).length) return { article: a, ...lecture };
+        break;
+      }
+      // Pour une faute de frappe : seul le dernier prix noté par La Gare s'enlève, et le meilleur prix est recalculé s'il venait de lui.
+      case "retirer-prix": {
+        lisible("Prix vus");
+        const dernier = a.prix.at(-1);
+        if (!a.corrigible || !dernier || dernier.montant !== corps.montant) throw new Refus(409, "Ce prix a déjà changé. Rouvre la fiche.");
+        const reste = a.prix.slice(0, -1), autres = reste.map((p) => p.montant);
+        properties = {
+          "Prix vus": { rich_text: enMorceaux(ecrirePrixVus(reste)) }, "Dernière vérif": { date: reste.length ? { start: reste.at(-1).date } : null },
+          ...(a.meilleur === dernier.montant && { "Meilleur prix vu (€)": { number: autres.length ? Math.min(...autres) : null } }),
+        };
         break;
       }
       case "cible": properties = { "Prix cible (€)": { number: corps.prix ? verifierPrix(corps.prix) : null } }; break;
@@ -138,8 +170,15 @@ export function creerAchats({ notion, Refus }) {
       }
       default: throw new Refus(400, "Action inconnue.");
     }
-    return { article: lire(await notion(env, "/pages/" + page.id, { properties }, "PATCH")) };
+    return { article: lire(await notion(env, "/pages/" + page.id, { properties }, "PATCH")), ...lecture };
   }
 
-  return { lister, creer, modifier };
+  async function lireLien(valeur) {
+    const lien = verifierLien(valeur);
+    if (!lien) throw new Refus(400, "Ce lien n'est pas valable.");
+    const { nom, prix, type, reference } = await chercherProduit(lien);
+    return { nom, prix, type, reference };
+  }
+
+  return { lireLien, lister, creer, modifier };
 }

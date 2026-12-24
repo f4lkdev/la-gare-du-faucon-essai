@@ -5,8 +5,8 @@ import { bilan, demandeIA, ecrireComparaison, ecrirePrixVus, lireComparaison, li
 import { BASES, creerFauxNotion } from "./faux-notion.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test";
-let faux, env, cookie;
-globalThis.fetch = async (url, o) => (await faux.repondre(url, o)) || Response.json({ code: "object_not_found" }, { status: 404 });
+let faux, env, cookie, magasin;
+globalThis.fetch = async (url, o) => (String(url).startsWith("https://www.magasin.fr/") && magasin?.()) || (await faux.repondre(url, o)) || Response.json({ code: "object_not_found" }, { status: 404 });
 const appeler = async (chemin, corps, plus = {}) => {
   const r = await worker.fetch(new Request(BASE + chemin, { method: corps ? "POST" : "GET", headers: { Cookie: cookie, Origin: BASE, ...(corps && { "Content-Type": "application/json" }), ...plus }, body: corps && JSON.stringify(corps) }), env);
   return { statut: r.status, entetes: r.headers, ...(await r.json()) };
@@ -16,7 +16,7 @@ const creer = async (plus) => (await appeler("/api/achats", { nom: "Lampe", mome
 const texte = (c, p = faux.pages[0]) => p.properties[c].rich_text.map((m) => m.plain_text).join("");
 const poser = (c, t) => { faux.pages[0].properties[c] = { rich_text: [{ plain_text: t }] }; };
 test.beforeEach(async () => {
-  faux = creerFauxNotion(); cookie = "";
+  faux = creerFauxNotion(); cookie = ""; magasin = null;
   env = { NOTION_TOKEN: "jeton", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, ASSETS: { fetch: async () => new Response("page") } };
   cookie = (await appeler("/api/connexion", { code: CODE })).entetes.get("Set-Cookie").split(";")[0];
 });
@@ -135,4 +135,39 @@ test("la demande à une IA porte l'en-tête de la BTLIA et les données de la fi
   const t = demandeIA({ nom: "Lampe", besoin: "", criteres: ["Pince"], produits: [{ nom: "A", prix: 20, avis: {} }], lien: "", meilleur: 20, cible: null, moment: "Soldes" }, "24/12/2026");
   assert.deepEqual(t.split("\n").slice(0, 3), ["[BTLIA] DE : David", "RÉPONSE À : —", "PROJET : Shopping list | TYPE : DEMANDE | OBJET : Lampe | 24/12/2026"]);
   assert.match(t, /Produits repérés : A \(20\u00a0€\)/);
+});
+
+const pageProduit = (prix) => () => new Response(`<script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Lampe", mpn: "X1", category: "Lampes", offers: { price: prix, priceCurrency: "EUR" } })}</script>`, { headers: { "Content-Type": "text/html" } });
+
+test("la page du magasin remplit l'ajout ; type et référence vont dans Notion", async () => {
+  magasin = pageProduit("14.99");
+  const chemin = "/api/achats/produit?lien=" + encodeURIComponent("https://www.magasin.fr/lampe");
+  const { nom, prix, type, reference } = await appeler(chemin);
+  assert.deepEqual({ nom, prix, type, reference }, { nom: "Lampe", prix: 14.99, type: "Lampes", reference: "X1" });
+  const a = await creer({ type, reference, prix: "14,99" });
+  assert.equal(a.type, "Lampes"); assert.equal(texte("Référence"), "X1");
+  assert.equal((await appeler("/api/achats/produit?lien=javascript:1")).statut, 400); assert.equal((await appeler("/api/achats/produit")).statut, 400);
+  cookie = ""; assert.equal((await appeler(chemin)).statut, 401);
+});
+
+test("lire le prix du jour : noté une fois, sans remplacer ce qui est écrit à la main", async () => {
+  const { id } = await creer({ lien: "https://www.magasin.fr/lampe", prix: "20", type: "Mon type" });
+  magasin = pageProduit("15"); let r = await modifier(id, { action: "lire-page" });
+  assert.equal(r.prixLu, 15); assert.equal(r.article.meilleur, 15); assert.equal(r.article.type, "Mon type"); assert.equal(r.article.reference, "X1");
+  r = await modifier(id, { action: "lire-page" }); assert.deepEqual(r.article.prix.map((p) => p.montant), [20, 15]);
+  magasin = () => new Response("", { status: 403 }); assert.equal((await modifier(id, { action: "lire-page" })).statut, 422);
+  assert.equal((await modifier((await creer({})).id, { action: "lire-page" })).statut, 400);
+});
+
+test("un prix noté par erreur s'enlève, et le meilleur prix est recalculé", async () => {
+  const { id } = await creer({ prix: "40" });
+  await modifier(id, { action: "prix", prix: "4" });
+  assert.equal((await modifier(id, { action: "retirer-prix", montant: 40 })).statut, 409);
+  let { article } = await modifier(id, { action: "retirer-prix", montant: 4 });
+  assert.equal(article.meilleur, 40); assert.equal(article.prix.length, 1);
+  ({ article } = await modifier(id, { action: "retirer-prix", montant: 40 }));
+  assert.equal(article.meilleur, null); assert.deepEqual(article.prix, []);
+  // Un prix d'avant La Gare n'est pas effacé.
+  Object.assign(faux.pages[0].properties, { "Meilleur prix vu (€)": { number: 22 }, "Dernière vérif": { date: { start: "2026-11-27" } } });
+  assert.equal((await modifier(id, { action: "retirer-prix", montant: 22 })).statut, 409);
 });

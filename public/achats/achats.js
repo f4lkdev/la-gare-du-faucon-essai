@@ -1,10 +1,11 @@
 // Écran « Shopping list » : liste, ajout et fiche d'un article. Tout est lu et écrit dans la base Notion « Achats ».
+import { installerDictee } from "../dictee.js";
 import { extraireLien } from "../partage.js";
 import { bilan, demandeIA, estRegle, euros, lirePrix, MAX, MOMENTS, prochainesSoldes, STATUTS } from "./suivi.js";
 
 const $ = (id) => document.getElementById(id);
 const NOMS_MOMENTS = { "Dès que prix cible": "Au prix visé" };
-let articles = null, occupe = false, minuteur = null, brouillon = {};
+let articles = null, occupe = false, minuteur = null, brouillon = {}, dictee = null;
 try { brouillon = JSON.parse(sessionStorage.getItem("gare-achat")) || {}; } catch { /* stockage indisponible */ }
 const garderBrouillon = (b) => { brouillon = b; try { sessionStorage.setItem("gare-achat", JSON.stringify(b)); } catch { /* la saisie reste dans la page */ } };
 
@@ -40,10 +41,10 @@ function gererErreur(e) {
 
 const remplacer = (a) => { const i = articles.findIndex((x) => x.id === a.id); if (i < 0) articles.unshift(a); else articles[i] = a; };
 // Une demande à la fois : deux modifications de la même fiche ne doivent pas se croiser.
-async function modifier(a, corps, message = "") {
+async function modifier(a, corps, message = "", attente = "Enregistrement…") {
   if (occupe) return false;
-  occupe = true; dire("Enregistrement…", true);
-  try { remplacer((await api("/modifier", { id: a.id, ...corps })).article); dire(message); return true; }
+  occupe = true; dire(attente, true);
+  try { const r = await api("/modifier", { id: a.id, ...corps }); remplacer(r.article); dire(typeof message === "function" ? message(r) : message); return true; }
   catch (e) { gererErreur(e); return false; }
   finally { occupe = false; }
 }
@@ -106,6 +107,21 @@ function champ(id, texte, options = {}, nom = "input") {
   return [el("label", { for: id }, texte), c];
 }
 
+// Remplit les champs encore vides avec ce que la page du magasin publie. Une saisie déjà faite n'est jamais remplacée.
+async function remplirDepuisLien() {
+  const lien = brouillon.lien;
+  if (!lien || brouillon.lu === lien) return;
+  dire("Je lis la page du magasin…", true);
+  let r;
+  try { r = await api("/produit?lien=" + encodeURIComponent(lien)); }
+  catch (e) { if (location.hash === "#ajout") gererErreur(e); return; }
+  if (brouillon.lien !== lien || location.hash !== "#ajout") return;
+  garderBrouillon({ ...brouillon, lu: lien });
+  const lus = { nom: r.nom, type: r.type, reference: r.reference, prix: r.prix ? String(r.prix).replace(".", ",") : "" };
+  for (const [id, v] of Object.entries(lus)) if (v && !brouillon[id]?.trim()) { garderBrouillon({ ...brouillon, [id]: v }); if ($(id)) $(id).value = v; }
+  dire(r.prix ? "Rempli depuis la page. Vérifie le prix." : "Prix introuvable sur la page : note-le à la main.", !r.prix);
+}
+
 function vueAjout() {
   const moments = el("div");
   const choisir = (m) => { garderBrouillon({ ...brouillon, moment: m }); moments.replaceChildren(puces(MOMENTS, m, choisir, nomMoment)); };
@@ -113,19 +129,24 @@ function vueAjout() {
   const envoyer = async (e) => {
     e.preventDefault();
     if (occupe) return;
+    dictee?.abandonner();
     if (!brouillon.nom?.trim()) { dire("Donne un nom au produit."); $("nom").focus(); return; }
     for (const id of ["prix", "cible"]) if (brouillon[id]?.trim() && !lirePrix(brouillon[id])) { dire("Écris un prix, par exemple 19,90."); $(id).focus(); return; }
     occupe = true; dire("Enregistrement…", true);
     try {
-      const { article } = await api("", { nom: brouillon.nom, lien: brouillon.lien || "", besoin: brouillon.besoin || "", prix: brouillon.prix || "", cible: brouillon.cible || "", moment: brouillon.moment });
+      const { article } = await api("", { nom: brouillon.nom, lien: brouillon.lien || "", besoin: brouillon.besoin || "", type: brouillon.type || "", reference: brouillon.reference || "", prix: brouillon.prix || "", cible: brouillon.cible || "", moment: brouillon.moment });
       remplacer(article); garderBrouillon({}); dire("Mis de côté."); location.replace("#a-" + article.id);
     } catch (err) {
       const deja = err.donnees?.article;
       if (deja) { remplacer(deja); garderBrouillon({}); dire("Déjà dans ta liste : voici la fiche."); location.replace("#a-" + deja.id); } else gererErreur(err);
     } finally { occupe = false; }
   };
+  const besoin = champ("besoin", "J'en ai besoin pour", { rows: 3, maxlength: 2000 }, "textarea"), micro = el("button", { type: "button", classe: "micro" });
+  dictee = installerDictee({ bouton: micro, champ: besoin[1], nom: "Dicter le besoin", dire: (t, ok) => dire(t, ok === undefined && Boolean(t)) });
+  setTimeout(remplirDepuisLien);
   return [el("h1", {}, "Mettre de côté"), el("p", { classe: "doux" }, brouillon.lien || "Sans lien"),
-    el("form", { novalidate: true, onsubmit: envoyer }, champ("nom", "Produit", { maxlength: 150 }), champ("besoin", "J'en ai besoin pour", { rows: 3, maxlength: 2000 }, "textarea"),
+    el("form", { novalidate: true, onsubmit: envoyer }, champ("nom", "Produit", { maxlength: 150 }), champ("type", "Type de produit", { maxlength: 60 }), champ("reference", "Référence", { maxlength: 120 }),
+      besoin[0], el("div", { classe: "note" }, besoin[1], micro),
       el("div", { classe: "deux" }, el("div", {}, champ("prix", "Prix affiché", { inputmode: "decimal", placeholder: "€" })), el("div", {}, champ("cible", "Prix visé", { inputmode: "decimal", placeholder: "€" }))),
       el("h2", {}, "Quand acheter"), moments, el("button", { classe: "principal" }, "Mettre de côté")),
     el("p", { classe: "doux" }, "Seul le nom est obligatoire.")];
@@ -158,13 +179,19 @@ function vueFiche(a) {
   const ecart = a.meilleur && a.cible ? Math.round((a.meilleur - a.cible) * 100) / 100 : null;
   const message = demandeIA(a, new Date().toLocaleDateString("fr-FR")), detail = el("details", {}, el("summary", {}, "Lire le message"), el("pre", {}, message));
   const copier = async () => { try { await navigator.clipboard.writeText(message); dire("Demande copiée."); } catch { detail.open = true; dire("Copie refusée : sélectionne le message."); } };
+  const lirePage = async () => {
+    if (await modifier(a, { action: "lire-page" }, (r) => (r.prixLu ? `Prix du jour : ${euros(r.prixLu)}.` : "Type ou référence complétés, mais prix introuvable : note-le à la main."), "Je lis la page du magasin…")) dessiner();
+  };
   const retraits = [...a.criteres.map((c) => [c, { action: "retirer-critere", critere: c }]), ...a.produits.map((p) => [p.nom, { action: "retirer-produit", produit: p.nom }])];
   const notion = /^https:\/\/([a-z0-9-]+\.)*notion\.(so|com)\//.test(a.notion);
-  return [el("h1", {}, a.nom), a.besoin ? el("p", {}, a.besoin) : null, etiquette(a.meilleur, "Prix à noter", true),
+  return [el("h1", {}, a.nom), a.type || a.reference ? el("p", { classe: "doux" }, [a.type, a.reference].filter(Boolean).join(", réf. ")) : null,
+    a.besoin ? el("p", {}, a.besoin) : null, etiquette(a.meilleur, "Prix à noter", true),
     ecart === null ? null : el("p", {}, ecart <= 0 ? "Prix visé atteint." : `Encore ${euros(ecart)} de trop.`),
     a.illisibles.length ? el("p", { classe: "non" }, `Une ligne de « ${a.illisibles.join(" » et « ")} » est illisible dans Notion.`) : null,
     a.lien || notion ? el("div", { classe: "paire" }, a.lien ? el("a", { classe: "bouton", href: a.lien, target: "_blank", rel: "noopener noreferrer" }, "Voir le produit") : null, notion ? el("a", { classe: "bouton", href: a.notion, target: "_blank", rel: "noopener" }, "Ouvrir la fiche") : null) : null,
     el("h2", {}, "Prix"), a.prix.map((p) => releve(jour(p.date), p.montant, p.ou)), a.cible ? releve("Prix visé", a.cible, "", true) : null,
+    a.corrigible && a.prix.length ? bouton(`Retirer le dernier prix (${euros(a.prix.at(-1).montant)})`, () => agir({ action: "retirer-prix", montant: a.prix.at(-1).montant }), "discret") : null,
+    a.lien ? bouton("Lire le prix du jour sur la page", lirePage) : null,
     formulaire("nouveauPrix", "Prix vu aujourd'hui", "Noter", enPrix("prix", "Prix noté."), { inputmode: "decimal" }, "fort"),
     formulaire("prixVise", "Prix visé", "Viser", enPrix("cible", "Prix visé enregistré."), { inputmode: "decimal", value: a.cible ? String(a.cible).replace(".", ",") : undefined }),
     el("h2", {}, "Quel produit choisir ?"),
@@ -182,6 +209,7 @@ function vueFiche(a) {
 
 function dessiner() {
   if (!articles) return;
+  dictee?.abandonner(); dictee = null;
   const a = articles.find((x) => "#a-" + x.id === location.hash), ajout = location.hash === "#ajout";
   $("retour").textContent = a || ajout ? "Shopping list" : "La Gare"; $("retour").href = a || ajout ? "#" : "../";
   $("ecran").replaceChildren(...(a ? vueFiche(a) : ajout ? vueAjout() : vueListe()).filter(Boolean));

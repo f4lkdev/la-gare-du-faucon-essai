@@ -30,6 +30,8 @@ globalThis.fetch = async (url, o = {}) => {
   const u = new URL(url), corps = o.body && JSON.parse(o.body), bloc = /blocks\/([^/]+)/.exec(u.pathname)?.[1], page = /pages\/(.+)/.exec(u.pathname)?.[1];
   if (u.hostname === "www.youtube.com") return Response.json({ title: "Titre d'essai", author_name: "Chaîne d'essai" });
   if (u.hostname === "api.deezer.com") return Response.json({ data: [{ title: "Synthé libre", artist: { name: "Artiste d'essai" }, album: { title: "Album d'essai" }, preview: "https://cdnt-preview.dzcdn.net/a.mp3" }] });
+  if (u.hostname === "www.magasin.test-essai.fr") return new Response(`<meta property="og:title" content="Lampe | Magasin"><script type="application/ld+json">${JSON.stringify({ "@type": "Product", name: "Barre lumineuse de lecture magnétique, blanc 4000 K", brand: { name: "Marque" }, mpn: "REF8956", category: "Lampes", offers: { price: "14.99", priceCurrency: "EUR" } })}</script>`, { headers: { "Content-Type": "text/html" } });
+  if (u.hostname.endsWith("ferme.fr")) return new Response("", { status: 403, headers: { "Content-Type": "text/html" } });
   if (u.hostname === "i.ytimg.com") return new Response(null, { status: 404 });
   if (u.pathname.endsWith("/univers/query")) return Response.json({ results: univers });
   if (u.pathname.endsWith("/base/query")) {

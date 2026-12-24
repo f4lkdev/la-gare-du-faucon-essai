@@ -210,6 +210,7 @@ async function repondre(requete, env) {
   if (route === "GET /api/morceaux") return json(await chercherMorceaux(url.searchParams.get("q")));
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
   if (route === "GET /api/achats") return json(await achats.lister(env));
+  if (route === "GET /api/achats/produit") return json(await achats.lireLien(url.searchParams.get("lien")));
   if (route === "POST /api/achats") return json(await achats.creer(env, await lireCorps(requete)), 201);
   if (route === "POST /api/achats/modifier") return json(await achats.modifier(env, await lireCorps(requete)));
   const carnet = url.pathname.startsWith("/api/carnet/") && (await repondreCarnet(env, requete, url, { json, lireCorps }));
