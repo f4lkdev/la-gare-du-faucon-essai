@@ -16,6 +16,7 @@
   "vars": {
     "SOURCES_ID": "42d21fb6-5d36-818c-b9fa-000b7307ee14",
     "UNIVERS_ID": "43f21fb6-5d36-8135-a4a7-000b1f556792",
-    "ACHATS_ID": "19b9d164-eab0-4b21-8bcf-d8fabe561e2c"
+    "ACHATS_ID": "19b9d164-eab0-4b21-8bcf-d8fabe561e2c",
+    "NOTES_ID": "926c70a5-bed3-4de1-bd3a-0e9256728c55"
   }
 }

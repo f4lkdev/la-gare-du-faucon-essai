@@ -1,0 +1,15 @@
+/* Notes rapides : complète style.css, avec les mêmes couleurs. */
+main { padding-bottom:88px; }
+h1 { font-size:32px; line-height:1.08; }
+h2 { margin:32px 0 4px; font-size:21px; }
+p { margin:8px 0 0; overflow-wrap:anywhere; }
+.retour { display:inline-flex; align-items:center; min-height:52px; color:var(--accent); font-weight:500; text-decoration:none; }
+.retour::before { content:"←"; margin-right:8px; }
+textarea { border:1.5px solid var(--trait); background:var(--fond); font-size:18px; } .note { margin-top:14px; } .note textarea { min-height:132px; } .note .micro { top:12px; }
+.principal { margin-top:12px; }
+.ligne { display:block; min-height:64px; padding:12px 0; border-bottom:1.5px solid var(--salle); color:inherit; text-decoration:none; overflow-wrap:anywhere; }
+.ligne b { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-size:18px; font-weight:500; line-height:1.3; } .ligne small { display:block; margin-top:3px; font-size:15px; color:var(--doux); }
+.texte { margin-top:16px; font-size:19px; line-height:1.45; white-space:pre-wrap; } .texte a { color:var(--accent); }
+.supprimer { margin-top:10px; border-color:transparent; color:var(--non); } .supprimer.sur { border-color:var(--non); font-weight:600; }
+#etat:not(:empty) { position:fixed; left:16px; right:16px; bottom:16px; z-index:3; max-width:528px; margin:auto; padding:13px 16px; border-radius:6px; background:var(--texte); color:var(--fond); font-weight:500; } #etat a { color:inherit; }
+.ouvrir { margin-top:10px; }

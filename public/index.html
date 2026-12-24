@@ -15,7 +15,7 @@
   <header>
     <img src="avatar.webp" width="44" height="44" alt="">
     <h1 id="enseigne">La Gare</h1>
-    <span>0.5.7</span>
+    <span>0.5.8</span>
     <button id="ouvrirApparence" type="button" aria-label="Changer les couleurs"></button>
   </header>
   <p id="message" class="etat" role="status"></p>
@@ -39,12 +39,12 @@
   </section>
 
   <section id="fini" hidden>
-    <h2>C'est rangé dans Sources</h2>
+    <h2 id="finiQuoi">C'est rangé dans Sources</h2>
     <p id="finiTitre"></p>
     <p id="finiRange" class="doux"></p>
     <div class="paire">
       <a id="finiLien" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
-      <button id="autre" type="button">Autre lien</button>
+      <button id="autre" type="button">Autre ajout</button>
     </div>
     <button id="fermer" type="button" class="principal">Fermer</button>
     <p id="aideFermer" class="etat" aria-live="polite"></p>
@@ -66,7 +66,7 @@
     </div>
     <div id="champsLien">
     <label for="lien">Lien</label>
-    <input id="lien" type="url" inputmode="url" placeholder="https://…" required>
+    <input id="lien" type="url" inputmode="url" placeholder="Vide pour une simple note">
     <label for="titre">Titre</label>
     <input id="titre" type="text" maxlength="150" placeholder="Rempli tout seul pour YouTube">
     </div>
@@ -158,6 +158,7 @@
   <nav id="onglets" aria-label="Écrans" hidden>
     <button id="ongletRanger" type="button" aria-current="page">Ranger</button>
     <button id="ongletBiblio" type="button">Bibliothèque</button>
+    <button id="ongletNotes" type="button">Notes</button>
     <button id="ongletCarnet" type="button">Carnet</button>
     <button id="ongletAchats" type="button">Shopping</button>
   </nav>

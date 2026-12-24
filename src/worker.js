@@ -4,6 +4,7 @@ import { blocsNote, creerBibliotheque } from "./bibliotheque.js";
 import { creerMorceaux } from "./morceaux.js";
 import { creerCarnet } from "./carnet.js";
 import { creerAchats } from "./achats.js";
+import { creerNotesRapides } from "./notes-rapides.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -76,6 +77,7 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
   if (reponse.status === 404) {
     if (chemin.startsWith("/data_sources/" + env.UNIVERS_ID)) throw new Refus(502, "La Gare n'a pas accès à la base Univers. Ajoute-la à la connexion Notion « La Gare ».");
     if (env.ACHATS_ID && chemin.startsWith("/data_sources/" + env.ACHATS_ID)) throw new Refus(502, "La Gare n'a pas accès à la base Achats. Dans Notion, ajoute « Achats & veille prix » à la connexion « La Gare ».");
+    if (env.NOTES_ID && (chemin.startsWith("/data_sources/" + env.NOTES_ID) || corps?.parent?.data_source_id === env.NOTES_ID)) throw new Refus(502, "La Gare n'a pas accès aux notes. Dans Notion, ajoute « Notes rapides (à classer) » à la connexion « La Gare ».");
     if (chemin.startsWith("/data_sources/")) throw new Refus(502, "La Gare n'a pas accès à la base Sources.");
     throw new Refus(502, "Élément introuvable dans Notion. Rouvre La Gare.");
   }
@@ -87,6 +89,7 @@ const univers = creerGestionUnivers({ notion, Refus });
 const bibliotheque = creerBibliotheque({ notion, Refus });
 const chercherMorceaux = creerMorceaux({ Refus });
 const achats = creerAchats({ notion, Refus });
+const notesRapides = creerNotesRapides({ notion, Refus });
 const repondreCarnet = creerCarnet({ notion, Refus });
 
 async function chercherDoublon(env, lien, video) {
@@ -212,6 +215,10 @@ async function repondre(requete, env) {
   if (route === "GET /api/achats") return json(await achats.lister(env));
   if (route === "POST /api/achats") return json(await achats.creer(env, await lireCorps(requete)), 201);
   if (route === "POST /api/achats/modifier") return json(await achats.modifier(env, await lireCorps(requete)));
+  if (route === "GET /api/notes-rapides") return json(await notesRapides.lister(env));
+  if (route === "GET /api/notes-rapides/lire") return json(await notesRapides.ouvrir(env, url.searchParams.get("id")));
+  if (route === "POST /api/notes-rapides") return json(await notesRapides.creer(env, await lireCorps(requete, 45000)), 201);
+  if (route === "POST /api/notes-rapides/modifier") return json(await notesRapides.modifier(env, await lireCorps(requete, 45000)));
   const carnet = url.pathname.startsWith("/api/carnet/") && (await repondreCarnet(env, requete, url, { json, lireCorps }));
   if (carnet) return carnet;
   throw new Refus(404, "Adresse inconnue.");

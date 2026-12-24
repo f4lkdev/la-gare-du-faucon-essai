@@ -1,4 +1,4 @@
-# La Gare (0.5.7)
+# La Gare (0.5.8)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -21,7 +21,7 @@ Mini-appli Android de David : partager un lien, choisir ses univers, dicter une 
 
 | Nom | Contenu |
 | --- | --- |
-| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources, Univers, Achats et à celles du carnet |
+| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources, Univers, Achats, Notes rapides et à celles du carnet |
 | `CODE_ACCES` | Code long créé dans Bitwarden (24 caractères minimum) |
 
 Changer `CODE_ACCES` déconnecte tous les appareils.
@@ -66,6 +66,16 @@ Produits mis de côté, prix notés et comparaison, dans la base Notion « Achat
 - Les prix se notent à la main : La Gare ne lit pas les pages des magasins.
 - Aucun article n'est supprimé : « Acheté » et « Abandonné » le rangent dans « Réglés ».
 - Dates des soldes : `SOLDES` dans `public/achats/suivi.js`, à compléter à chaque saison.
+
+## Module Notes
+
+Notes écrites ou dictées, avec ou sans lien, dans la base Notion « Notes rapides (à classer) » (`NOTES_ID` dans `wrangler.jsonc`), la même que le widget de Notion. Le module tient dans `public/notes/`, `src/notes-rapides.js` et `test/notes-rapides.test.js`.
+
+- La base doit être ajoutée à la connexion Notion « La Gare ».
+- Une note courte tient dans le titre. Une note longue ou de plusieurs lignes garde son début en titre et son texte entier dans la page.
+- La Gare affiche les notes qui ne sont pas « Classée ». Une note qui contient autre chose que du texte se modifie dans Notion.
+- Supprimer une note la met à la corbeille de Notion.
+- Sur l'écran Ranger, sans lien, le bouton devient « Garder comme note » : rien n'est refusé. Un texte partagé sans lien arrive dans la note.
 
 ## Miniatures
 

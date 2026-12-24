@@ -1,7 +1,7 @@
 // Lecture et nettoyage d'un partage. Utilisé par la page et par le serveur.
 
 // Retire la ponctuation de fin de phrase, mais garde une parenthèse ouverte dans le lien.
-function nettoyer(lien) {
+export function nettoyer(lien) {
   let l = lien;
   for (;;) {
     const fin = l.slice(-1);
@@ -18,6 +18,12 @@ export function extraireLien(champs) {
     try { return new URL(nettoyer(trouve[0])).href; } catch { /* champ suivant */ }
   }
   return "";
+}
+
+// Un lien tapé à la main n'a pas toujours son « https:// » : on l'ajoute, s'il n'y a rien d'autre dans le champ.
+export function completerLien(champ) {
+  const texte = String(champ || "").trim();
+  return extraireLien([texte, /^([\w-]+\.)+[a-z]{2,}([/?#]\S*)?$/i.test(texte) ? "https://" + texte : ""]);
 }
 
 const PLATEFORMES = {
@@ -67,7 +73,9 @@ export function nettoyerTitre(titre) {
 export function lirePartage(recherche) {
   const p = new URLSearchParams(recherche);
   const titre = p.get("title") || "", texte = p.get("text") || "", url = p.get("url") || "";
-  return { recu: Boolean(titre || texte || url), titre: nettoyerTitre(titre), lien: extraireLien([url, texte, titre]) };
+  const lien = extraireLien([url, texte, titre]);
+  // Sans lien, le texte partagé devient une note au lieu d'être perdu.
+  return { recu: Boolean(titre || texte || url), titre: nettoyerTitre(titre), lien, note: lien ? "" : texte.trim() };
 }
 
 // Compare deux noms sans tenir compte des accents, des majuscules et de la ponctuation.

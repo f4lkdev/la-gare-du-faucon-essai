@@ -1,4 +1,4 @@
-import { estVertical, extraireLien, identifier, lirePartage, miniatureSure } from "./partage.js";
+import { completerLien, estVertical, identifier, lirePartage, miniatureSure } from "./partage.js";
 import { installerApparence } from "./apparence.js";
 import { creerBibliotheque } from "./bibliotheque.js";
 import { installerDictee } from "./dictee.js";
@@ -60,7 +60,7 @@ function montrerHall(lien, adresse = "") {
   image.hidden = !sure;
   if (sure) image.src = adresse; else image.removeAttribute("src");
   $("quai").hidden = sure;
-  $("quai").textContent = !lien ? "Colle un lien pour commencer" : identifier(lien).video ? "Miniature en route…" : "Lien " + nomLien(lien);
+  $("quai").textContent = !lien ? "Colle un lien, ou écris une note" : identifier(lien).video ? "Miniature en route…" : "Lien " + nomLien(lien);
 }
 function nomLien(lien) {
   const { plateforme } = identifier(lien);
@@ -70,7 +70,7 @@ $("miniature").addEventListener("error", () => { $("miniature").hidden = true; $
 
 // Titre et lien sont repliés quand ils sont remplis ; ils restent ouverts s'il manque quelque chose.
 function replier(oui) {
-  const titre = $("titre").value.trim(), complet = Boolean(oui && titre && extraireLien([$("lien").value]));
+  const titre = $("titre").value.trim(), complet = Boolean(oui && titre && completerLien($("lien").value));
   $("resume").hidden = !complet; $("champsLien").hidden = complet;
   $("resumeTitre").textContent = titre; $("resumeChaine").textContent = chaine;
 }
@@ -85,16 +85,26 @@ async function demarrer() {
     univers.charger(o.univers);
     dire("message", ""); montrer("formSource"); $("onglets").hidden = false;
     biblio.reprendre();
-    if (!pret) { pret = true; $("lien").value = partage.lien; $("titre").value = partage.titre; }
+    if (!pret) { pret = true; $("lien").value = partage.lien; $("titre").value = partage.titre; $("note").value = partage.note; }
     await apercu();
   } catch (e) { gererErreur(e, "message"); }
+}
+
+// Sans lien, ce qui est écrit part dans les notes rapides au lieu d'être refusé.
+const texteSansLien = () => (completerLien($("lien").value) ? "" : ["titre", "lien", "note"].map((id) => $(id).value.trim()).filter(Boolean).join("\n"));
+const nommerEnvoi = () => { $("envoyer").textContent = texteSansLien() ? "Garder comme note" : "Envoyer dans Sources"; };
+for (const id of ["lien", "titre", "note"]) $(id).addEventListener("input", nommerEnvoi);
+
+function finir(quoi, titre, detail, adresse) {
+  $("finiQuoi").textContent = quoi; $("finiTitre").textContent = titre; $("finiRange").textContent = detail; lienNotion("finiLien", adresse);
+  dire("resultat", ""); montrer("fini"); scrollTo(0, 0);
 }
 
 async function apercu() {
   const numero = ++numeroApercu;
   $("doublon").hidden = true; chaine = "";
-  const lien = extraireLien([$("lien").value]);
-  montrerHall(lien); replier(true);
+  const lien = completerLien($("lien").value);
+  montrerHall(lien); replier(true); nommerEnvoi();
   $("versAchats").hidden = !lien || identifier(lien).plateforme !== "Autre";
   if (!lien) return;
   try {
@@ -136,19 +146,25 @@ for (const id of ["lien", "titre"]) $(id).addEventListener("keydown", (e) => { i
 $("formSource").addEventListener("submit", async (e) => {
   e.preventDefault();
   if ($("envoyer").disabled) return;
-  const lien = extraireLien([$("lien").value]);
-  if (!lien) { replier(false); dire("resultat", "Il manque un lien valable.", false); $("lien").focus(); return; }
+  const lien = completerLien($("lien").value);
+  const seul = texteSansLien();
+  if (!lien && !seul) { dire("resultat", "Colle un lien, ou écris une note.", false); $("note").focus(); return; }
   if (univers.occupe()) { dire("resultat", "Attends la fin de la modification des univers.", false); return; }
   const choix = univers.choix(); // vide : la vidéo part dans Sources sans classement
   $("envoyer").disabled = true; dire("resultat", "Envoi en cours…");
   try {
+    if (!lien) {
+      const classement = [univers.resume(), [...choisis.intentions].join(", ")].filter(Boolean).join(". ");
+      const { note } = await api("notes-rapides", { texte: seul + (classement && "\n\nÀ ranger : " + classement) });
+      finir("C'est gardé dans tes notes", note.titre, "À classer plus tard.", note.notion);
+      return;
+    }
     const r = await api("sources", {
       lien, titre: $("titre").value, note: $("note").value,
       choix, intentions: [...choisis.intentions],
     });
-    $("finiTitre").textContent = r.titre; $("finiRange").textContent = [univers.resume() || "Sans classement", [...choisis.intentions].join(", ")].filter(Boolean).join(". ") + "."; lienNotion("finiLien", r.url);
+    finir("C'est rangé dans Sources", r.titre, [univers.resume() || "Sans classement", [...choisis.intentions].join(", ")].filter(Boolean).join(". ") + ".", r.url);
     biblio.perimer();
-    dire("resultat", ""); montrer("fini"); scrollTo(0, 0);
   } catch (err) {
     if (err.statut === 409 && err.donnees.doublon) { dire("resultat", "Rien n'a été ajouté : cette source existe déjà.", false); afficherDoublon(err.donnees.doublon); }
     else gererErreur(err, "resultat");
@@ -176,7 +192,8 @@ installerDictee({ bouton: $("micro"), champ: $("note"), dire: (texte, ok) => dir
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 // Un produit va dans la base Achats, pas dans Sources.
-$("versAchats").addEventListener("click", () => { location.href = "achats/?" + new URLSearchParams({ lien: extraireLien([$("lien").value]), nom: $("titre").value.trim() }); });
+$("versAchats").addEventListener("click", () => { location.href = "achats/?" + new URLSearchParams({ lien: completerLien($("lien").value), nom: $("titre").value.trim() }); });
 $("ongletAchats").addEventListener("click", () => { location.href = "achats/"; });
+$("ongletNotes").addEventListener("click", () => { location.href = "notes/"; });
 $("ongletCarnet").addEventListener("click", () => { location.href = "carnet/"; });
 if (!versCarnet) demarrer();

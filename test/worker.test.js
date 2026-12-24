@@ -164,7 +164,8 @@ test("configuration absente ou code trop court : refus", async () => {
   for (const e of [{ ...env, CODE_ACCES: "" }, { ...env, CODE_ACCES: "court" }, { ...env, NOTION_TOKEN: undefined }, { ...env, UNIVERS_ID: undefined }]) assert.equal((await worker.fetch(new Request(BASE + "/api/options"), e)).status, 500);
 });
 test("liens et titres", () => {
-  assert.deepEqual(lirePartage("?" + new URLSearchParams({ title: "72 agents #shorts // à voir", text: `https://youtube.com/shorts/${ID}?is=x` })), { recu: true, titre: "72 agents // à voir", lien: `https://youtube.com/shorts/${ID}?is=x` });
+  assert.deepEqual(lirePartage("?" + new URLSearchParams({ title: "72 agents #shorts // à voir", text: `https://youtube.com/shorts/${ID}?is=x` })), { recu: true, titre: "72 agents // à voir", lien: `https://youtube.com/shorts/${ID}?is=x`, note: "" });
+  assert.equal(lirePartage("?" + new URLSearchParams({ title: "Idée", text: " sans lien " })).note, "sans lien");
   assert.equal(nettoyerTitre("(171) Fini les pubs! - YouTube"), "Fini les pubs!"); assert.equal(nettoyerTitre("Le C# expliqué"), "Le C# expliqué");
   assert.equal(nettoyerTitre("a".repeat(400)).length, 150);
   assert.equal(simplifierLien("https://a.fr/p?id=2&utm_source=x&fbclid=1#h"), "https://a.fr/p?id=2");
