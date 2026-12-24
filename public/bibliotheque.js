@@ -6,7 +6,7 @@ import { adresseMiniature, estVertical } from "./partage.js";
 
 const CLE = "gare-vue", VUES = ["Liste", "Branche"];
 
-export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, univers }) {
+export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, univers, allerEcran }) {
   const page = document.querySelector("main"), large = matchMedia("(min-width: 900px)");
   let fiches = [], suite = "", etat = "vide", tour = 0, empreinte = ""; // etat : vide, charge, panne, complet
   let vue = "Liste", actif = null, branche = null, ouvertes = new Set(), hauteur = 0;
@@ -153,7 +153,7 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     montrerVideo(id, liste);
     if (large.matches) return;
     hauteur = scrollY;
-    $("biblio").classList.add("lecture"); history.pushState({ vue: "video" }, ""); scrollTo(0, 0);
+    allerEcran("video");
   }
 
   function montrerVideo(id, liste = contexte) {
@@ -329,24 +329,16 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     finally { envois.delete(id); if (courante === id) $("bibGarder").disabled = false; }
   }
 
-  // --- Onglets et bouton Retour du téléphone ---
+  // --- Affichage, demandé par ecrans.js ---
 
   function afficher(etape) {
     const biblio = etape === "biblio" || etape === "video", avant = enBiblio();
     if (etape !== "video") arreterLecture();
     page.classList.toggle("en-biblio", biblio); $("biblio").hidden = !biblio;
     $("biblio").classList.toggle("lecture", etape === "video" && Boolean(lire(courante)));
-    $("enseigne").textContent = biblio ? "Bibliothèque" : "La Gare";
-    for (const [id, ici] of [["ongletRanger", !biblio], ["ongletBiblio", biblio]]) if (ici) $(id).setAttribute("aria-current", "page"); else $(id).removeAttribute("aria-current");
     if (biblio && !avant) rafraichir(); else if (biblio) dessiner();
-    scrollTo(0, etape === "biblio" && avant ? hauteur : 0);
+    if (biblio || avant) scrollTo(0, etape === "biblio" && avant ? hauteur : 0);
   }
-  addEventListener("popstate", (e) => { if (enBiblio() || e.state?.vue) afficher(e.state?.vue); });
-  $("ongletBiblio").addEventListener("click", () => {
-    if (!enBiblio()) { hauteur = 0; history.pushState({ vue: "biblio" }, ""); afficher("biblio"); }
-    else if (history.state?.vue === "video") history.back();
-  });
-  $("ongletRanger").addEventListener("click", () => { if (enBiblio()) history.go(history.state?.vue === "video" ? -2 : -1); });
   $("bibRetour").addEventListener("click", () => history.back());
 
   const dictee = installerDictee({ bouton: $("bibMicro"), champ: $("bibNote"), dire: (t, ok) => dire("bibDictee", t, ok) });
@@ -363,6 +355,8 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
   large.addEventListener("change", dessiner);
 
   return {
+    afficher,
+    choisir(id) { actif = id; branche = null; ouvertes.clear(); $("bibCherche").value = ""; }, // univers ouvert depuis l'accueil
     perimer() { tour++; etat = "vide"; }, // une fiche vient d'être ajoutée
     reprendre() { if (enBiblio()) { rafraichir(); if (courante && !notes.has(courante)) chargerNotes(courante); } }, // après avoir redonné le code
   };

@@ -109,10 +109,28 @@ dialog::backdrop { background:rgb(0 0 0 / .6); } dialog h2:not(:first-child) { m
 .vue i { width:32px; } .vue i:nth-child(1) { height:8px; background:var(--toit); clip-path:polygon(50% 0, 100% 100%, 0 100%); } .vue i:nth-child(2) { width:26px; height:12px; background:var(--choix); } .vue i:nth-child(3) { height:3px; background:var(--toit); }
 
 /* Onglets */
-#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(6, auto); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
-#onglets button { min-height:60px; padding:0 clamp(3px, 1.300vw, 24px); font-size:clamp(11.5px, 3.500vw, 16px); border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
+#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(3, auto); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
+#onglets button { min-height:60px; padding:0 clamp(8px, 3.500vw, 24px); border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
 main:has(#onglets:not([hidden])) { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
-main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #biblio) { display:none; }
+main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #biblio, #accueil) { display:none; }
+
+/* Accueil : tuiles et widgets */
+.en-accueil > :is(#hall, #fini, #formSource, #onglets) { display:none !important; } main.en-accueil { padding-bottom:24px !important; }
+.tuiles { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; } #accueilBlocs > .bloc { grid-column:1/-1; min-width:0; }
+.tuile { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:10px; min-height:92px; padding:12px 10px; text-align:left; line-height:1.15; background:var(--salle); border-color:transparent; }
+.tuile span { max-width:100%; font-size:15px; overflow-wrap:break-word; hyphens:auto; } .tuile .icone { width:28px; height:28px; color:var(--accent); }
+#accueil .bloc { margin:0; } #accueil .entete { min-height:44px; }
+.bloc.garni { padding:4px 14px 10px; background:var(--salle); border-radius:6px; } .corps { display:grid; gap:2px; } .corps p { margin:4px 0; overflow-wrap:anywhere; } .corps .paire { margin-top:8px; }
+.ligne { display:flex; align-items:center; gap:12px; min-height:52px; padding:6px 0; border:0; border-radius:0; text-align:left; line-height:1.25; } .ligne + .ligne { border-top:1px solid color-mix(in srgb, var(--trait) 40%, transparent); }
+.ligne span { min-width:0; } .ligne b { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; font-weight:500; } .ligne small { display:block; font-size:14px; color:var(--doux); } .ligne img { flex:none; width:80px; aspect-ratio:16/9; object-fit:cover; border-radius:4px; }
+.fiche b { font-size:20px; font-weight:600; line-height:1.25; } .reponse { white-space:pre-line; }
+.facade .toit { width:calc(100% + 16px); margin:0 -8px 8px; } .facade .socle { margin:8px -8px 0; } .facade .principal { margin-top:10px; } .facade:not(.rempli) .principal { display:none; }
+.facade .note::before { content:""; position:absolute; z-index:1; top:0; right:64px; bottom:0; width:120px; background:var(--accent); opacity:.4; pointer-events:none; mask:url(faucon.webp) 50% 62% / 120px no-repeat; } .facade.rempli .note::before, .facade:focus-within .note::before { opacity:0; }
+.facade textarea { border-radius:0; resize:none; }
+.personnaliser { border-style:dashed; color:var(--accent); }
+.titreAjout { margin-top:28px; } .depart { margin-top:28px; } #accueil .conseil { margin-bottom:10px; }
+.reglage { padding:8px 0; } .tailles { display:flex; gap:6px; margin-top:6px; } .rang .tailles button { width:auto; min-height:44px; padding:0 12px; border:1.5px solid var(--trait); border-radius:22px; font-size:15px; } .rang .tailles button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
+@media (min-width:700px) { main.en-accueil { max-width:900px; } .en-accueil .tuiles { grid-template-columns:repeat(6, minmax(0, 1fr)); } #accueilBlocs.tuiles > .bloc.garni { grid-column:span 3; } }
 
 /* Bibliothèque */
 .en-biblio > :is(#hall, #fini, #formSource), .en-biblio > header span { display:none !important; }

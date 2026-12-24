@@ -1,7 +1,9 @@
 import { completerLien, estVertical, identifier, lirePartage, miniatureSure } from "./partage.js";
 import { installerApparence } from "./apparence.js";
+import { creerAccueil } from "./accueil.js";
 import { creerBibliotheque } from "./bibliotheque.js";
 import { installerDictee } from "./dictee.js";
+import { creerEcrans } from "./ecrans.js";
 import { creerUnivers } from "./univers.js";
 import { hoteItineraire } from "./carnet/itineraire.js";
 
@@ -13,10 +15,9 @@ const partage = lirePartage(location.search);
 // Un trajet partagé depuis Maps ou Waze ouvre le carnet, qui propose aussi de revenir ici.
 const versCarnet = !new URLSearchParams(location.search).has("sources") && Boolean(hoteItineraire(partage.lien));
 if (versCarnet) location.replace("carnet/" + location.search);
-if (!versCarnet) history.replaceState(null, "", location.pathname); // le lien partagé ne reste pas dans l'adresse
 
 const choisis = { intentions: new Set() };
-let titreModifie = false, numeroApercu = 0, chaine = "", pret = false;
+let titreModifie = false, numeroApercu = 0, chaine = "", pret = false, connecte = false;
 
 class ErreurApi extends Error {
   constructor(statut, donnees) { super(donnees.erreur || "Erreur " + statut); this.statut = statut; this.donnees = donnees; }
@@ -40,7 +41,34 @@ function gererErreur(e, zone) {
 
 installerApparence($);
 const univers = creerUnivers({ $, api, dire, gererErreur });
-const biblio = creerBibliotheque({ $, api, dire, gererErreur, lienNotion, univers: univers.liste });
+const biblio = creerBibliotheque({ $, api, dire, gererErreur, lienNotion, univers: univers.liste, allerEcran: (etape) => ecrans.aller(etape) });
+const accueil = creerAccueil({
+  $, api, gererErreur, univers: univers.liste, rangerLien,
+  aller: (etape) => ecrans.aller(etape),
+  ouvrirUnivers: (id) => { biblio.choisir(id); ecrans.aller("biblio"); },
+});
+
+// Un partage arrive directement sur le rangement, sans passer par l'accueil.
+const ecrans = versCarnet ? null : creerEcrans({ depart: partage.recu ? "ranger" : "", afficher });
+function afficher(etape) {
+  if (!connecte) return; // l'écran demandé s'ouvre une fois le code donné
+  const enBiblio = etape === "biblio" || etape === "video", enAccueil = etape === "accueil" || etape === "reglage";
+  document.querySelector("main").classList.toggle("en-accueil", enAccueil);
+  $("enseigne").textContent = enBiblio ? "Bibliothèque" : "La Gare";
+  for (const [id, ici] of [["ongletRanger", etape === "ranger"], ["ongletBiblio", enBiblio]]) if (ici) $(id).setAttribute("aria-current", "page"); else $(id).removeAttribute("aria-current");
+  biblio.afficher(etape); accueil.afficher(etape);
+  if (etape === "ranger") scrollTo(0, 0);
+}
+for (const [id, etape] of [["ongletAccueil", "accueil"], ["ongletRanger", "ranger"], ["ongletBiblio", "biblio"]]) $(id).addEventListener("click", () => ecrans.aller(etape));
+
+// Lien gardé depuis l'accueil : il rejoint le formulaire, sans effacer une note déjà commencée.
+function rangerLien(lien, note) {
+  if (hoteItineraire(lien)) { location.href = "carnet/?" + new URLSearchParams({ url: lien, text: note }); return; }
+  const garde = $("fini").hidden ? $("note").value.trim() : "";
+  nouvelAjout();
+  $("lien").value = lien; $("note").value = [garde, note].filter(Boolean).join("\n");
+  montrer("formSource"); ecrans.aller("ranger"); apercu();
+}
 
 function ajouterChoix(zone, nom, actif = false) {
   const b = document.createElement("button");
@@ -84,7 +112,9 @@ async function demarrer() {
     for (const nom of o.intentions) ajouterChoix("intentions", nom, gardes.includes(nom));
     univers.charger(o.univers);
     dire("message", ""); montrer("formSource"); $("onglets").hidden = false;
-    biblio.reprendre();
+    if (!connecte) { connecte = true; ecrans.montrer(); }
+    else if (ecrans.ici() === "accueil" || ecrans.ici() === "reglage") accueil.afficher(ecrans.ici());
+    else biblio.reprendre();
     if (!pret) { pret = true; $("lien").value = partage.lien; $("titre").value = partage.titre; $("note").value = partage.note; }
     await apercu();
   } catch (e) { gererErreur(e, "message"); }
@@ -156,6 +186,7 @@ $("formSource").addEventListener("submit", async (e) => {
     if (!lien) {
       const classement = [univers.resume(), [...choisis.intentions].join(", ")].filter(Boolean).join(". ");
       const { note } = await api("notes-rapides", { texte: seul + (classement && "\n\nÀ ranger : " + classement) });
+      accueil.perimer("notes");
       finir("C'est gardé dans tes notes", note.titre, "À classer plus tard.", note.notion);
       return;
     }
@@ -164,7 +195,7 @@ $("formSource").addEventListener("submit", async (e) => {
       choix, intentions: [...choisis.intentions],
     });
     finir("C'est rangé dans Sources", r.titre, [univers.resume() || "Sans classement", [...choisis.intentions].join(", ")].filter(Boolean).join(". ") + ".", r.url);
-    biblio.perimer();
+    biblio.perimer(); accueil.perimer("biblio");
   } catch (err) {
     if (err.statut === 409 && err.donnees.doublon) { dire("resultat", "Rien n'a été ajouté : cette source existe déjà.", false); afficherDoublon(err.donnees.doublon); }
     else gererErreur(err, "resultat");
@@ -179,22 +210,20 @@ $("fermer").addEventListener("click", () => {
   minuteurFermer = setTimeout(() => dire("aideFermer", "Utilise le bouton Retour du téléphone pour revenir à l'appli précédente."), 400);
 });
 
-$("autre").addEventListener("click", () => {
+function nouvelAjout() {
   clearTimeout(minuteurFermer);
   for (const id of ["lien", "titre", "note"]) $(id).value = "";
   choisis.intentions.clear(); univers.vider();
   titreModifie = false;
   for (const id of ["dictee", "aide", "resultat", "aideFermer"]) dire(id, "");
-  demarrer();
-});
+}
+$("autre").addEventListener("click", () => { nouvelAjout(); demarrer(); });
 
 installerDictee({ bouton: $("micro"), champ: $("note"), dire: (texte, ok) => dire("dictee", texte, ok) });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 // Un produit va dans la base Achats, pas dans Sources.
 $("versAchats").addEventListener("click", () => { location.href = "achats/?" + new URLSearchParams({ lien: completerLien($("lien").value), nom: $("titre").value.trim() }); });
-$("ongletAchats").addEventListener("click", () => { location.href = "achats/"; });
-$("ongletRobert").addEventListener("click", () => { location.href = "robert/"; });
-$("ongletNotes").addEventListener("click", () => { location.href = "notes/"; });
-$("ongletCarnet").addEventListener("click", () => { location.href = "carnet/"; });
+// Retour depuis un module gardé en mémoire par le téléphone : les widgets sont relus.
+addEventListener("pageshow", (e) => { if (e.persisted && connecte && ecrans.ici() === "accueil") { for (const m of ["notes", "carnet", "achats", "robert"]) accueil.perimer(m); accueil.afficher("accueil"); } });
 if (!versCarnet) demarrer();

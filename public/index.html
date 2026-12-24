@@ -15,7 +15,7 @@
   <header>
     <img src="avatar.webp" width="44" height="44" alt="">
     <h1 id="enseigne">La Gare</h1>
-    <span>0.5.11</span>
+    <span>0.5.12</span>
     <button id="ouvrirApparence" type="button" aria-label="Changer les couleurs"></button>
   </header>
   <p id="message" class="etat" role="status"></p>
@@ -27,6 +27,11 @@
       <p id="quai"></p>
     </div>
     <div class="socle"></div>
+  </div>
+
+  <div id="accueil" hidden>
+    <div id="accueilBlocs"></div>
+    <p id="accueilEtat" class="etat" role="status"></p>
   </div>
 
   <section id="connexion" hidden>
@@ -156,12 +161,9 @@
     </div>
   </section>
   <nav id="onglets" aria-label="Écrans" hidden>
-    <button id="ongletRanger" type="button" aria-current="page">Ranger</button>
+    <button id="ongletAccueil" type="button">Accueil</button>
     <button id="ongletBiblio" type="button">Bibliothèque</button>
-    <button id="ongletNotes" type="button">Notes</button>
-    <button id="ongletCarnet" type="button">Carnet</button>
-    <button id="ongletAchats" type="button">Shopping</button>
-    <button id="ongletRobert" type="button" aria-label="Petit Robert">Robert</button>
+    <button id="ongletRanger" type="button">Ranger un lien</button>
   </nav>
   <dialog id="apparence" aria-labelledby="titreApparence">
     <h2 id="titreApparence">Couleurs</h2>
