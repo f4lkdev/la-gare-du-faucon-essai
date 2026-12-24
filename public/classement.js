@@ -37,3 +37,13 @@ export function chercher(fiches, texte) {
   const mots = cleNom(texte).split(" ").filter(Boolean);
   return mots.length ? fiches.filter((f) => mots.every((m) => texteDe(f).includes(m))) : fiches;
 }
+
+// « Artiste - Titre » dans le titre d'une vidéo. Sans ce tiret, on ne devine rien.
+export function devinerMorceau(titreVideo) {
+  const propre = String(titreVideo || "").replace(/\s*\/\/.*$/, "").replace(/\s*[([][^)\]]*[)\]]/g, " ").replace(/\s+/g, " ").trim();
+  const [, artiste, suite] = /^(.{2,80}?) [-–—] (.+)$/.exec(propre) || [];
+  if (!artiste) return null;
+  // Coupe la phrase suivante, sauf après une abréviation (feat., vol.…).
+  const titre = suite.split(/(?<!\b(?:feat|ft|vs|vol|pt|mr|dr|st))[.!?]\s+(?=\p{Lu})/iu)[0].trim();
+  return titre ? { artiste: artiste.trim(), titre } : null;
+}

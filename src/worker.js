@@ -1,6 +1,7 @@
 // Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
 import { adresseMiniature, identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
 import { blocsNote, creerBibliotheque } from "./bibliotheque.js";
+import { creerMorceaux } from "./morceaux.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -81,6 +82,7 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
 
 const univers = creerGestionUnivers({ notion, Refus });
 const bibliotheque = creerBibliotheque({ notion, Refus });
+const chercherMorceaux = creerMorceaux({ Refus });
 
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
@@ -199,6 +201,8 @@ async function repondre(requete, env) {
   if (route === "GET /api/bibliotheque") return json(await bibliotheque.lister(env, url.searchParams.get("suite")));
   if (route === "GET /api/notes") return json(await bibliotheque.lireNotes(env, url.searchParams.get("id")));
   if (route === "POST /api/notes") return json(await bibliotheque.ajouterNote(env, await lireCorps(requete)), 201);
+  if (route === "POST /api/notes/modifier") return json(await bibliotheque.modifierNote(env, await lireCorps(requete)));
+  if (route === "GET /api/morceaux") return json(await chercherMorceaux(url.searchParams.get("q")));
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
   throw new Refus(404, "Adresse inconnue.");
 }

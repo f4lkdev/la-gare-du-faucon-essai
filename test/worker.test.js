@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import worker from "../src/worker.js";
 import { lirePartage, nettoyerTitre, simplifierLien, identifier, extraireLien, cleNom, miniatureSure, estVertical } from "../public/partage.js";
+import { devinerMorceau } from "../public/classement.js";
 import { ICONES, MODELES } from "../public/modeles.js";
 import { aUnTrace, NOMS } from "../public/icones.js";
 
@@ -13,7 +14,7 @@ let confond = false, pannesApres = Infinity, sansColonne = null, coupure = false
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const brut = (rt) => (rt || []).map((m) => ({ ...m, plain_text: m.text?.content ?? m.plain_text }));
 const texte = (t) => [{ plain_text: t }];
-const enBloc = (b) => ({ type: b.type, [b.type]: { rich_text: brut(b[b.type].rich_text) } });
+let numero = 5000; const enBloc = (b) => ({ id: id(++numero), type: b.type, [b.type]: { rich_text: brut(b[b.type].rich_text) } });
 const unUnivers = (n, nom, branches, role) => ({ id: id(n), parent: { data_source_id: "univers" }, properties: { Nom: { title: texte(nom) }, "Icône": { rich_text: texte("⭐") }, Ordre: { number: n }, "Sous-branches": { rich_text: texte(branches.join("\n")) }, "Rôle": { select: role ? { name: role } : null } } });
 const fiche = (n, domaines, playlists = []) => ({ id: id(n), parent: { data_source_id: "base" }, properties: { Domaine: { multi_select: domaines.map((name) => ({ name })) }, Playlist: { multi_select: playlists.map((name) => ({ name })) } } });
 let appels = [], existants = [], statutNotion = 200, pages = [], suite = 100;
@@ -40,7 +41,8 @@ globalThis.fetch = async (url, o = {}) => {
   const blocs = /\/blocks\/([^/]+)\/children$/.exec(chemin)?.[1];
   if (blocs) {
     const p = pages.find((x) => x.id === blocs); p.blocs ||= [];
-    if (o.method === "PATCH") { if (coupure) throw new Error("délai"); p.blocs.push(...corps.children.map(enBloc)); return Response.json({ results: corps.children }); }
+    if (o.method === "PATCH") { if (coupure) throw new Error("délai"); const nouveaux = corps.children.map(enBloc), apres = corps.position?.after_block?.id;
+      p.blocs.splice(apres ? p.blocs.findIndex((b) => b.id === apres) + 1 : p.blocs.length, 0, ...nouveaux); return Response.json({ results: nouveaux }); }
     const de = Number(new URL(url).searchParams.get("start_cursor") || 0);
     return Response.json({ results: p.blocs.slice(de, de + 100), has_more: p.blocs.length > de + 100, next_cursor: String(de + 100) });
   }
@@ -59,6 +61,11 @@ globalThis.fetch = async (url, o = {}) => {
     for (const v of Object.values(p.properties)) for (const t of ["title", "rich_text"]) if (v[t]) v[t] = brut(v[t]);
     if (corps.parent.data_source_id === "univers") p.properties["Rôle"] ||= { select: null }; // Notion renvoie aussi les colonnes vides
     pages.push(p); return Response.json(p);
+  }
+  if (o.method === "DELETE") {
+    if (--pannesApres < 0) return Response.json({ code: "rate_limited" }, { status: 429 });
+    const q = pages.find((x) => x.blocs?.some((b) => url.endsWith("/blocks/" + b.id))); if (!q) return Response.json({ code: "object_not_found" }, { status: 404 });
+    q.blocs = q.blocs.filter((b) => !url.endsWith("/blocks/" + b.id)); return Response.json({});
   }
   const p = pages.find((x) => url.endsWith("/pages/" + x.id));
   if (!p) return Response.json({ code: "object_not_found" }, { status: 404 });
@@ -323,6 +330,7 @@ const video = (n, o = {}) => ({ id: id(n), url: "https://www.notion.so/f" + n, c
   Titre: { title: texte("Vidéo " + n) }, URL: { url: "url" in o ? o.url : "https://youtu.be/" + ID }, Statut: { select: o.statut ? { name: o.statut } : null }, Plateforme: { select: o.plateforme === null ? null : { name: o.plateforme || "YouTube" } },
   "ID source": { rich_text: texte(o.source ?? ID) }, "Chaîne / auteur": { rich_text: texte("Chaîne") }, "Résumé": { rich_text: texte("Résumé") }, Notes: { rich_text: texte(o.notes || "") },
   Domaine: { multi_select: [{ name: "VST" }] }, "Étiquettes": { multi_select: [{ name: "À tester" }] }, Playlist: { multi_select: [] } } });
+const sansId = (l) => l.map(({ id: _, ...n }) => n);
 const lireJson = async (chemin, cookie, corps) => { const r = await appel(chemin, { cookie, corps }); return { statut: r.status, ...(await r.json()) }; };
 
 test("bibliothèque et notes : connexion obligatoire", async () => {
@@ -357,7 +365,7 @@ test("bibliothèque : sans colonne Notes elle s'ouvre, sans Domaine elle s'arrê
   assert.equal(appels.length, avant);
 });
 test("notes : partage, ajout long, IA, et plus de 100 blocs", async () => {
-  const cookie = await connexion(), b = (type, t) => ({ type, [type]: { rich_text: texte(t) } });
+  const cookie = await connexion(), b = (type, t) => ({ id: id(++numero), type, [type]: { rich_text: texte(t) } });
   await appel("/api/sources", { cookie, corps: { lien: "https://a.fr", titre: "T", choix: [], note: "au départ" } });
   const p = pages.at(-1); assert.equal(p.properties.Notes.rich_text[0].plain_text, "au départ");
   p.blocs.push(b("heading_2", "Analyse"), ...Array.from({ length: 120 }, (_, i) => b("paragraph", "ligne " + i)), b("heading_3", "📝 Note de Gemini (24/12/2026 01:00)"), b("paragraph", "un"), b("paragraph", "deux"), b("divider", ""), b("paragraph", "hors note"));
@@ -366,7 +374,7 @@ test("notes : partage, ajout long, IA, et plus de 100 blocs", async () => {
   assert.equal(r.statut, 201); assert.equal(r.copie, true); assert.equal(r.note.texte, long); assert.match(r.note.date, /^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
   assert.deepEqual(p.blocs.slice(0, avant.length), avant, "les blocs existants ne bougent pas");
   assert.equal(appels.filter((a) => a.method === "PATCH" && a.url.includes("/blocks/")).length, 1);
-  assert.deepEqual((await lireJson("/api/notes?id=" + p.id, cookie)).notes, [{ qui: "David", date: "au partage", texte: "au départ" }, { qui: "Gemini", date: "24/12/2026 01:00", texte: "un\ndeux" }, { qui: "David", date: r.note.date, texte: long }]);
+  assert.deepEqual(sansId((await lireJson("/api/notes?id=" + p.id, cookie)).notes), [{ qui: "David", date: "au partage", texte: "au départ" }, { qui: "Gemini", date: "24/12/2026 01:00", texte: "un\ndeux" }, { qui: "David", date: r.note.date, texte: long }]);
   assert.equal(brut(p.properties.Notes.rich_text).map((m) => m.plain_text).join(""), "au départ\n\n" + long);
 });
 test("notes : heure de Paris", async () => {
@@ -397,9 +405,60 @@ test("notes : copie en panne, la note est gardée ; coupure, message prudent", a
 test("la page n'ouvre que le lecteur YouTube sans cookie", () => {
   const h = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
   assert.equal(/frame-src ([^;]+);/.exec(h)?.[1], "https://www.youtube-nocookie.com");
+  assert.equal(/media-src ([^;]+);/.exec(h)?.[1], "https://*.dzcdn.net");
 });
 test("notes : listes et citations d'une note modifiée dans Notion lues en entier", async () => {
-  const cookie = await connexion(), b = (type, t) => ({ type, [type]: { rich_text: texte(t) } });
+  const cookie = await connexion(), b = (type, t) => ({ id: id(++numero), type, [type]: { rich_text: texte(t) } });
   pages.push(video(200, { blocs: [b("heading_3", "📝 Note de David (24/12/2026 03:30)"), b("paragraph", "À voir :"), b("bulleted_list_item", "un"), b("numbered_list_item", "deux"), b("to_do", "trois"), b("quote", "quatre"), b("heading_2", "Analyse"), b("bulleted_list_item", "hors note")] }));
-  assert.deepEqual((await lireJson("/api/notes?id=" + id(200), cookie)).notes, [{ qui: "David", date: "24/12/2026 03:30", texte: "À voir :\n• un\n• deux\n• trois\nquatre" }]);
+  assert.deepEqual(sansId((await lireJson("/api/notes?id=" + id(200), cookie)).notes), [{ qui: "David", date: "24/12/2026 03:30", texte: "À voir :\n• un\n• deux\n• trois\nquatre" }]);
+});
+
+const avecNotes = () => { const b = (type, t) => ({ id: id(++numero), type, [type]: { rich_text: texte(t) } });
+  const p = video(200, { blocs: [b("paragraph", "avant"), b("heading_3", "📝 Note de David (24/12/2026 04:21)"), b("paragraph", "un"), b("bulleted_list_item", "deux"), b("heading_3", "📝 Note de Gemini (24/12/2026 01:00)"), b("paragraph", "analyse"), b("heading_2", "Fin")] }); pages.push(p); return p; };
+const textes = (p) => p.blocs.map((b) => b[b.type].rich_text.map((m) => m.plain_text).join(""));
+test("notes : modifier la sienne, sans toucher au reste", async () => {
+  const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes;
+  const r = await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, texte: " corrigé " });
+  assert.equal(r.statut, 200); assert.deepEqual(sansId(r.notes).map((x) => x.texte), ["corrigé", "analyse"]); assert.equal(r.notes[0].id, n[0].id);
+  assert.deepEqual(textes(p), ["avant", "📝 Note de David (24/12/2026 04:21)", "corrigé", "📝 Note de Gemini (24/12/2026 01:00)", "analyse", "Fin"]);
+  assert.equal(p.properties.Notes.rich_text[0].plain_text, "corrigé\n\nanalyse");
+});
+test("notes : supprimer la sienne, sans toucher au reste", async () => {
+  const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes;
+  const r = await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, supprimer: true });
+  assert.equal(r.statut, 200); assert.deepEqual(textes(p), ["avant", "📝 Note de Gemini (24/12/2026 01:00)", "analyse", "Fin"]);
+  assert.equal(p.properties.Notes.rich_text[0].plain_text, "analyse");
+});
+test("notes : jamais celle d'une IA, ni une note changée ailleurs, ni un autre bloc", async () => {
+  const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes, avant = textes(p);
+  for (const [c, s] of [[{ note: n[1].id, avant: "analyse", supprimer: true }, 403], [{ note: n[0].id, avant: "autre", supprimer: true }, 409], [{ note: p.blocs[0].id, avant: "avant", supprimer: true }, 404], [{ note: n[0].id, avant: n[0].texte, texte: " " }, 400], [{ avant: "x", supprimer: true }, 404]]) assert.equal((await lireJson("/api/notes/modifier", cookie, { id: p.id, ...c })).statut, s);
+  assert.equal((await appel("/api/notes/modifier", { corps: { id: p.id } })).status, 401);
+  assert.deepEqual(textes(p), avant);
+});
+test("notes : panne pendant une modification, aucun texte perdu", async () => {
+  const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes, journal = console.error; console.error = () => {}; pannesApres = 0;
+  try { assert.equal((await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, texte: "neuf" })).statut, 503); } finally { console.error = journal; }
+  for (const t of ["neuf", "un", "deux"]) assert.ok(textes(p).includes(t));
+});
+test("morceaux : extraits Deezer contrôlés, faux amis écartés", async () => {
+  const cookie = await connexion(), vrai = globalThis.fetch, extrait = "https://cdnt-preview.dzcdn.net/a.mp3?hdnea=x"; let demande;
+  const m = (artiste, titre, preview = extrait) => ({ title: titre, artist: { name: artiste }, album: { title: "Album" }, preview });
+  globalThis.fetch = async (u, o) => { if (!String(u).startsWith("https://api.deezer.com/")) return vrai(u, o); demande = new URL(u); return Response.json({ data: [m("Gerti Zeumer-Peer", "Cor sincerum"), m("Dietmar Pier", "Rave"), m("Pier", "Autre", "https://pirate.test/a.mp3"), m("Pier", "Sans extrait", "")] }); };
+  try {
+    const r = await lireJson("/api/morceaux?q=" + encodeURIComponent("Dietmar Pier"), cookie);
+    assert.equal(demande.searchParams.get("q"), "Dietmar Pier");
+    assert.deepEqual(r, { statut: 200, exact: true, morceaux: [{ artiste: "Dietmar Pier", titre: "Rave", album: "Album", extrait }] });
+    assert.equal((await lireJson("/api/morceaux?q=Dietmar+Pier+Colossus", cookie)).exact, false);
+    assert.deepEqual((await lireJson("/api/morceaux?q=Dietmar+Kienzer", cookie)).morceaux, [], "un prénom commun ne suffit pas");
+    for (const q of ["", " ", "x".repeat(201)]) assert.equal((await lireJson("/api/morceaux?q=" + q, cookie)).statut, 400);
+    globalThis.fetch = async (u, o) => (String(u).startsWith("https://api.deezer.com/") ? Response.json({ error: { code: 4 } }) : vrai(u, o));
+    assert.equal((await lireJson("/api/morceaux?q=a", cookie)).statut, 503);
+  } finally { globalThis.fetch = vrai; }
+  assert.equal((await appel("/api/morceaux?q=a")).status, 401);
+});
+test("artiste et titre devinés d'après le titre de la vidéo", () => {
+  assert.deepEqual(devinerMorceau("DIETMAR PIER - Die volkommene sägeschranz part 1. Over out 07-12 //musique techno année 90"), { artiste: "DIETMAR PIER", titre: "Die volkommene sägeschranz part 1" });
+  assert.deepEqual(devinerMorceau("Stardust – Music Sounds Better With You (Official Video) [HD]"), { artiste: "Stardust", titre: "Music Sounds Better With You" });
+  assert.deepEqual(devinerMorceau("Cassius - Feeling feat. Someone"), { artiste: "Cassius", titre: "Feeling feat. Someone" });
+  assert.equal(devinerMorceau("Roulé, le label de Thomas Bangalter : un disque par an"), null);
 });

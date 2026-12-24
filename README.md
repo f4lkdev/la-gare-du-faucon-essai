@@ -1,4 +1,4 @@
-# La Gare (0.4.0)
+# La Gare (0.4.1)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -29,7 +29,7 @@ Changer `CODE_ACCES` déconnecte tous les appareils.
 ## Règles
 
 - Une source déjà présente est signalée, jamais ajoutée en double.
-- L'appli crée des fiches et n'en supprime aucune. Deux modifications sont possibles : ajouter une note à la fin d'une fiche, et renommer. Renommer un univers ou une sous-branche remplace l'ancienne étiquette sur les fiches concernées.
+- L'appli crée des fiches et n'en supprime aucune. Modifications possibles : ajouter une note, modifier ou supprimer une note signée David, et renommer. Renommer un univers ou une sous-branche remplace l'ancienne étiquette sur les fiches concernées.
 - Supprimer un univers le met à la corbeille de Notion. Les fiches gardent leurs étiquettes.
 - Un même nom ne sert qu'une fois, pour qu'un renommage ne touche que les bonnes fiches.
 - Tout changement est relu par une autre IA avant mise en service.
@@ -39,6 +39,8 @@ Changer `CODE_ACCES` déconnecte tous les appareils.
 - Une fiche appartient à un univers si elle porte son nom ou celui d'une de ses sous-branches. Les autres sont dans « Sans univers ». Les fiches « Écarté » ne s'affichent pas.
 - Note dans une fiche : titre 3 « 📝 Note de David (24/12/2026 03:30) », puis le texte. Une IA signe de la même façon.
 - La colonne « Notes » de Sources est une copie pour la recherche. La fiche fait foi.
+- Modifier une note écrit le nouveau texte avant d'effacer l'ancien. Les notes des IA ne sont jamais changées.
+- Morceau : artiste et titre lus dans le titre de la vidéo. Extraits de 30 secondes par la recherche publique de Deezer (`src/morceaux.js`), réservés à un usage privé et non commercial.
 - Le lecteur YouTube (`youtube-nocookie.com`) n'est chargé qu'après un appui sur la miniature.
 
 ## Miniatures

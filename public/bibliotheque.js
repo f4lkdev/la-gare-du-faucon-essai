@@ -1,5 +1,5 @@
 // Onglet Bibliothèque : parcourir en liste ou en branche, revoir une vidéo, ajouter des notes.
-import { chercher, fichesDe, GENERAL, SANS, stations, universSans } from "./classement.js";
+import { chercher, devinerMorceau, fichesDe, GENERAL, SANS, stations, universSans } from "./classement.js";
 import { installerDictee } from "./dictee.js";
 import { dessinerIcone } from "./icones.js";
 import { adresseMiniature, estVertical } from "./partage.js";
@@ -11,7 +11,8 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
   let fiches = [], suite = "", etat = "vide", tour = 0, empreinte = ""; // etat : vide, charge, panne, complet
   let vue = "Liste", actif = null, branche = null, ouvertes = new Set(), hauteur = 0;
   let courante = null, contexte = [], choisie = false; // choisie : par David, et non ouverte d'office sur ordinateur
-  const brouillons = new Map(), notes = new Map(), envois = new Set();
+  const brouillons = new Map(), notes = new Map(), envois = new Set(), corrections = new Map(); // corrections : textes de notes en cours de modification
+  let aSupprimer = null, notesOccupees = false, recherche = 0;
   try { if (VUES.includes(localStorage.getItem(CLE))) vue = localStorage.getItem(CLE); } catch { /* stockage indisponible */ }
 
   const el = (parent, type, texte, classe) => {
@@ -169,6 +170,7 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     preparerLecteur(f);
     $("bibNote").value = brouillons.get(id) || ""; dire("bibDictee", "");
     $("bibGarder").disabled = envois.has(id);
+    preparerMorceau(f);
     chargerNotes(id); marquer();
   }
 
@@ -184,6 +186,7 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     zone.replaceChildren(); zone.hidden = !f.video;
     if (!f.video) return;
     const b = bouton(zone, "", () => {
+      arreterExtrait();
       const cadre = document.createElement("iframe");
       cadre.title = f.titre; cadre.allow = "autoplay; fullscreen; encrypted-media; picture-in-picture"; cadre.allowFullscreen = true;
       cadre.referrerPolicy = "strict-origin-when-cross-origin"; // sans cela YouTube répond « erreur 153 »
@@ -194,7 +197,7 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     const i = el(b, "img"); i.alt = ""; i.src = adresseMiniature(f.video, "hqdefault"); i.addEventListener("error", () => i.remove());
     b.append(dessinerIcone("lecture"));
   }
-  const arreterLecture = () => { dictee.abandonner(); if (lire(courante)) preparerLecteur(lire(courante)); };
+  const arreterLecture = () => { dictee.abandonner(); arreterExtrait(); if (lire(courante)) preparerLecteur(lire(courante)); };
 
   async function chargerNotes(id) {
     $("bibNotes").replaceChildren(); dire("bibNotesEtat", "");
@@ -211,8 +214,90 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     $("bibNotes").replaceChildren();
     for (const n of notes.get(id)) {
       const bloc = el($("bibNotes"), "div", "", "avis"), tete = el(bloc, "div");
-      el(tete, "strong", n.qui); el(tete, "span", n.date); el(bloc, "p", n.texte);
+      el(tete, "strong", n.qui); el(tete, "span", n.date);
+      if (corrections.has(n.id)) { champCorrection(bloc, id, n); continue; }
+      el(bloc, "p", n.texte);
+      if (n.qui !== "David" || !n.id) continue;
+      const actions = el(bloc, "div", "", "actions"), agir = (texte, action, classe) => { const b = bouton(actions, texte, action); b.className = classe || ""; b.disabled = notesOccupees; };
+      if (aSupprimer === n.id) {
+        el(actions, "span", "Supprimer cette note ?");
+        agir("Oui", () => changerNote(id, n, { supprimer: true }), "danger");
+        agir("Non", () => { aSupprimer = null; dessinerNotes(id); });
+      } else {
+        agir("Modifier", () => { corrections.set(n.id, n.texte); dessinerNotes(id); $("bibNotes").querySelector("textarea")?.focus(); });
+        agir("Supprimer", () => { aSupprimer = n.id; dessinerNotes(id); });
+      }
     }
+  }
+  function champCorrection(bloc, id, n) {
+    const zone = el(bloc, "textarea"), actions = el(bloc, "div", "", "actions");
+    zone.value = corrections.get(n.id); zone.rows = 4; zone.maxLength = 10000; zone.setAttribute("aria-label", "Modifier la note"); zone.disabled = notesOccupees;
+    zone.addEventListener("input", () => corrections.set(n.id, zone.value));
+    bouton(actions, "Enregistrer", () => {
+      const texte = zone.value.trim();
+      if (!texte) dire("bibNotesEtat", "La note est vide. Pour l'enlever, choisis Annuler puis Supprimer.", false);
+      else if (texte === n.texte) { corrections.delete(n.id); dessinerNotes(id); }
+      else changerNote(id, n, { texte });
+    }).disabled = notesOccupees;
+    bouton(actions, "Annuler", () => { corrections.delete(n.id); dessinerNotes(id); }).disabled = notesOccupees;
+  }
+  async function changerNote(id, n, quoi) {
+    if (notesOccupees) return;
+    notesOccupees = true; dessinerNotes(id); dire("bibNotesEtat", "Enregistrement…");
+    let fin = ["", true];
+    try {
+      const r = await api("notes/modifier", { id, note: n.id, avant: n.texte, ...quoi });
+      notes.set(id, r.notes); corrections.delete(n.id); aSupprimer = null;
+      fiches = fiches.map((f) => (f.id === id ? { ...f, notes: r.notes.map((x) => x.texte).join("\n\n") } : f));
+      fin = [(quoi.supprimer ? "Note supprimée. Elle reste récupérable dans la corbeille ou l'historique de Notion." : "Note modifiée.") + (r.copie ? "" : " La recherche n'est pas à jour."), true];
+    } catch (e) { fin = null; if (e.statut === 401 || courante === id) { notesOccupees = false; dessinerNotes(id); gererErreur(e, "bibNotesEtat"); } }
+    notesOccupees = false;
+    if (fin && courante === id) { dessinerNotes(id); dire("bibNotesEtat", ...fin); } else if (fin && courante && notes.has(courante)) dessinerNotes(courante);
+  }
+
+  // --- Morceau : artiste, titre et extraits écoutés sans quitter La Gare ---
+
+  const estMusique = (f) => f.playlists.length > 0 || f.domaines.includes("Musique") || univers().some((u) => u.playlist && f.domaines.includes(u.nom));
+  function arreterExtrait() {
+    const a = $("bibExtrait"); a.pause(); a.removeAttribute("src"); a.load();
+    for (const b of $("bibMorceaux").querySelectorAll("[data-ecoute]")) { b.replaceChildren(dessinerIcone("lecture")); b.setAttribute("aria-pressed", "false"); }
+  }
+  function preparerMorceau(f) {
+    recherche++; arreterExtrait(); $("bibMorceaux").replaceChildren(); dire("bibMorceauEtat", "");
+    $("bibMorceau").hidden = !estMusique(f); $("bibTrouver").disabled = false;
+    const m = devinerMorceau(f.titre);
+    $("bibDevine").textContent = m ? `Artiste : ${m.artiste}. Titre : ${m.titre}. Lu dans le titre de la vidéo, à vérifier.` : "Le titre de la vidéo ne donne pas l'artiste. Écris-le ici.";
+    $("bibQuoi").value = m ? m.artiste + " " + m.titre : "";
+  }
+  async function trouverMorceau() {
+    const q = $("bibQuoi").value.trim(), numero = ++recherche, id = courante;
+    arreterExtrait(); $("bibMorceaux").replaceChildren();
+    if (!q) { dire("bibMorceauEtat", "Écris d'abord un artiste et un titre.", false); return; }
+    $("bibTrouver").disabled = true; dire("bibMorceauEtat", "Recherche sur Deezer…");
+    try {
+      const { morceaux, exact } = await api("morceaux?q=" + encodeURIComponent(q));
+      if (numero !== recherche) return;
+      dire("bibMorceauEtat", morceaux.length ? (exact ? "" : "Pas ce titre exact. Voici les plus proches. ") + "Extraits de 30 secondes, par Deezer, pour un usage privé." : "Pas d'extrait trouvé sur Deezer. Essaie avec l'artiste seul.");
+      for (const m of morceaux) ligneMorceau(id, m);
+    } catch (e) { if (numero === recherche || e.statut === 401) gererErreur(e, "bibMorceauEtat"); }
+    finally { if (numero === recherche) $("bibTrouver").disabled = false; }
+  }
+  function ligneMorceau(id, m) {
+    const rang = el($("bibMorceaux"), "div", "", "rang");
+    const jouer = bouton(rang, "", () => {
+      const a = $("bibExtrait"), enCours = jouer.getAttribute("aria-pressed") === "true";
+      arreterExtrait(); if (enCours) return;
+      if (lire(courante) && $("bibLecteur").querySelector("iframe")) preparerLecteur(lire(courante)); // un seul son à la fois
+      a.src = m.extrait; jouer.replaceChildren(dessinerIcone("stop")); jouer.setAttribute("aria-pressed", "true");
+      a.play().catch((e) => { if (e.name === "AbortError") return; arreterExtrait(); dire("bibMorceauEtat", "Extrait expiré ou indisponible. Appuie encore sur Écouter.", false); });
+    }, false);
+    jouer.dataset.ecoute = ""; jouer.setAttribute("aria-label", `Extrait de ${m.titre}, ${m.artiste}`); jouer.append(dessinerIcone("lecture"));
+    const nom = el(rang, "span"); el(nom, "b", m.titre); el(nom, "small", [m.artiste, m.album].filter(Boolean).join(", "));
+    const noter = bouton(rang, "Noter", async () => {
+      noter.disabled = true;
+      if (!(await enregistrerNote(id, `Morceau : ${m.artiste}, ${m.titre}` + (m.album ? ` (${m.album})` : ""), "bibMorceauEtat"))) noter.disabled = false;
+    });
+    noter.className = "mot"; noter.setAttribute("aria-label", `Garder ${m.titre} dans les notes`);
   }
 
   // La saisie reste attachée à sa vidéo, même si on en change pendant l'envoi.
@@ -221,17 +306,21 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
     if (!texte) { dire("bibDictee", "Écris ou dicte d'abord une note.", false); return; }
     if (envois.has(id)) return;
     dictee.abandonner(); brouillons.set(id, $("bibNote").value);
-    envois.add(id); $("bibGarder").disabled = true; dire("bibDictee", "Enregistrement…");
-    const ici = (t, ok) => { if (courante === id) dire("bibDictee", t, ok); };
+    if (await enregistrerNote(id, texte, "bibDictee") && (brouillons.get(id) || "").trim() === texte) { brouillons.delete(id); if (courante === id) $("bibNote").value = ""; }
+  }
+  async function enregistrerNote(id, texte, zone) {
+    if (envois.has(id)) return false;
+    envois.add(id); if (courante === id) $("bibGarder").disabled = true; dire(zone, "Enregistrement…");
+    const ici = (t, ok) => { if (courante === id) dire(zone, t, ok); };
     try {
       const r = await api("notes", { id, texte });
       if (notes.has(id)) notes.get(id).push(r.note);
       // Nouvel objet : la recherche relit alors le texte de la fiche.
       fiches = fiches.map((f) => (f.id === id ? { ...f, notes: [f.notes, texte].filter(Boolean).join("\n\n") } : f));
-      if ((brouillons.get(id) || "").trim() === texte) { brouillons.delete(id); if (courante === id) $("bibNote").value = ""; }
       if (courante === id) { if (notes.has(id)) dessinerNotes(id); else chargerNotes(id); }
       ici(r.copie ? "Note gardée dans la fiche." : "Note gardée dans la fiche, mais la recherche ne la trouvera pas.", true);
-    } catch (e) { if (e.statut === 401 || courante === id) gererErreur(e, "bibDictee"); }
+      return true;
+    } catch (e) { if (e.statut === 401 || courante === id) gererErreur(e, zone); return false; }
     finally { envois.delete(id); if (courante === id) $("bibGarder").disabled = false; }
   }
 
@@ -261,6 +350,9 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
   $("bibCherche").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); }); // referme le clavier
   $("bibEncore").addEventListener("click", charger);
   $("bibGarder").addEventListener("click", garder);
+  $("bibTrouver").addEventListener("click", trouverMorceau);
+  $("bibQuoi").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.target.blur(); trouverMorceau(); } });
+  $("bibExtrait").addEventListener("ended", arreterExtrait);
   const aller = (pas) => { const id = contexte[contexte.indexOf(courante) + pas]; if (id) montrerVideo(id); };
   $("bibAvant").addEventListener("click", () => aller(-1)); $("bibApres").addEventListener("click", () => aller(1));
   large.addEventListener("change", dessiner);

@@ -12,15 +12,16 @@ const univers = [["Playlist", "🎧", "House\nTechno", "Playlist"], ["Création 
 const genres = [["Création musicale", "VST"], ["Création musicale", "Ableton"], ["Veille clip"], ["Veille IA"], ["Veille IA", "Sécurité"], ["Création musicale"], ["Autre"], []];
 const fiches = Array.from({ length: 230 }, (_, n) => ({
   id: id(1000 + n), url: "https://www.notion.so/essai" + n, created_time: new Date(1.8e12 - n * 36e5).toISOString(), parent: { data_source_id: "base" },
-  blocs: n % 3 ? [] : [{ type: "heading_3", heading_3: { rich_text: t("📝 Note de Gemini (24/12/2026 01:00)") } }, { type: "paragraph", paragraph: { rich_text: t("Exemple de note ajoutée par une IA.") } }],
-  properties: { Titre: { title: t(n % 5 ? `Synthé libre et réglages, essai numéro ${n}` : `Un titre nettement plus long pour vérifier la coupe sur trois lignes, avec anticonstitutionnellement, essai ${n}`) }, URL: { url: n % 7 === 3 ? "https://www.facebook.com/reel/" + n : n % 4 ? "https://youtu.be/LfvnZT51H8M" : "https://youtube.com/shorts/LfvnZT51H8M" },
+  blocs: n % 3 ? [] : [{ id: crypto.randomUUID(), type: "heading_3", heading_3: { rich_text: t("📝 Note de Gemini (24/12/2026 01:00)") } }, { id: crypto.randomUUID(), type: "paragraph", paragraph: { rich_text: t("Exemple de note ajoutée par une IA.") } }],
+  properties: { Titre: { title: t(n % 5 ? `Artiste d'essai - Synthé libre et réglages, essai numéro ${n}` : `Un titre nettement plus long pour vérifier la coupe sur trois lignes, avec anticonstitutionnellement, essai ${n}`) }, URL: { url: n % 7 === 3 ? "https://www.facebook.com/reel/" + n : n % 4 ? "https://youtu.be/LfvnZT51H8M" : "https://youtube.com/shorts/LfvnZT51H8M" },
     Statut: { select: { name: "Référence" } }, Plateforme: { select: { name: n % 7 === 3 ? "Facebook" : "YouTube" } }, "ID source": { rich_text: t(n % 7 === 3 ? "" : "LfvnZT51H8M") }, "Chaîne / auteur": { rich_text: t("Chaîne d'essai") },
-    "Résumé": { rich_text: t(n === 40 ? "compression parallèle" : "") }, Notes: { rich_text: [] }, Domaine: choix(genres[n % 8]), "Étiquettes": choix(n % 2 ? ["À tester"] : []), Playlist: choix([]) },
+    "Résumé": { rich_text: t(n === 40 ? "compression parallèle" : "") }, Notes: { rich_text: [] }, Domaine: choix(genres[n % 8]), "Étiquettes": choix(n % 2 ? ["À tester"] : []), Playlist: choix(n % 8 === 0 ? ["House"] : []) },
 }));
 let panne = Number(process.env.PANNE || 0); // PANNE=2 : la 2e lecture de Sources échoue une fois
 globalThis.fetch = async (url, o = {}) => {
   const u = new URL(url), corps = o.body && JSON.parse(o.body), bloc = /blocks\/([^/]+)/.exec(u.pathname)?.[1], page = /pages\/(.+)/.exec(u.pathname)?.[1];
   if (u.hostname === "www.youtube.com") return Response.json({ title: "Titre d'essai", author_name: "Chaîne d'essai" });
+  if (u.hostname === "api.deezer.com") return Response.json({ data: [{ title: "Synthé libre", artist: { name: "Artiste d'essai" }, album: { title: "Album d'essai" }, preview: "https://cdnt-preview.dzcdn.net/a.mp3" }] });
   if (u.hostname === "i.ytimg.com") return new Response(null, { status: 404 });
   if (u.pathname.endsWith("/univers/query")) return Response.json({ results: univers });
   if (u.pathname.endsWith("/base/query")) {
@@ -29,9 +30,14 @@ globalThis.fetch = async (url, o = {}) => {
     const de = Number(corps.start_cursor || 0);
     return Response.json({ results: fiches.slice(de, de + 100), has_more: fiches.length > de + 100, next_cursor: String(de + 100) });
   }
+  if (o.method === "DELETE") { for (const x of fiches) x.blocs = x.blocs.filter((b) => b.id !== bloc); return Response.json({}); }
   const f = [...fiches, ...univers].find((x) => x.id === (bloc || page));
   if (!f) return Response.json({ code: "object_not_found" }, { status: 404 });
-  if (bloc && o.method === "PATCH") f.blocs.push(...corps.children.map((b) => ({ type: b.type, [b.type]: { rich_text: b[b.type].rich_text.map((m) => ({ plain_text: m.text.content })) } })));
+  if (bloc && o.method === "PATCH") {
+    const nouveaux = corps.children.map((b) => ({ id: crypto.randomUUID(), type: b.type, [b.type]: { rich_text: b[b.type].rich_text.map((m) => ({ plain_text: m.text.content })) } })), apres = corps.position?.after_block?.id;
+    f.blocs.splice(apres ? f.blocs.findIndex((b) => b.id === apres) + 1 : f.blocs.length, 0, ...nouveaux);
+    return Response.json({ results: nouveaux });
+  }
   return Response.json(bloc ? { results: f.blocs, has_more: false } : f);
 };
 

@@ -137,3 +137,7 @@ main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #b
   #bibVideo { position:sticky; top:0; max-height:calc(100vh - 64px); overflow-y:auto; padding:16px 0 24px; scrollbar-width:thin; } #bibRetour { display:none; } #bibLecteur, #bibVideo .socle { margin-inline:0; } #bibLecteur > * { max-height:46vh; } #bibLecteur > :not(.vertical) { width:min(100%, 81.700vh); }
   .carte[aria-current] { background:var(--salle); }
 }
+.avis .actions { justify-content:flex-start; align-items:center; gap:8px; margin-top:8px; } .avis .actions button { width:auto; min-height:44px; padding:0 14px; color:var(--texte); } .avis .actions .danger { color:var(--non); }
+.avis textarea { margin-top:8px; padding-right:14px; background:var(--fond); }
+#bibMorceau p { margin:0; } #bibMorceau #bibMorceauEtat:not(:empty) { margin-top:8px; } #bibMorceaux .rang { gap:12px; padding:8px 0; } #bibMorceaux .rang > span { padding:0; line-height:1.25; } #bibMorceaux b { display:block; font-weight:500; } #bibMorceaux small { font-size:14px; color:var(--doux); }
+#bibMorceaux [data-ecoute] { border-radius:22px; background:var(--choix); color:var(--surChoix); }

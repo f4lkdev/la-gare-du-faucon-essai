@@ -15,7 +15,7 @@
   <header>
     <img src="avatar.webp" width="44" height="44" alt="">
     <h1 id="enseigne">La Gare</h1>
-    <span>0.4.0</span>
+    <span>0.4.1</span>
     <button id="ouvrirApparence" type="button" aria-label="Changer les couleurs"></button>
   </header>
   <p id="message" class="etat" role="status"></p>
@@ -130,6 +130,17 @@
         <a id="bibOuvrir" class="bouton" target="_blank" rel="noopener noreferrer"></a>
         <a id="bibFiche" class="bouton" target="_blank" rel="noopener">Ouvrir la fiche</a>
       </div>
+      <section id="bibMorceau" hidden aria-labelledby="titreMorceau">
+        <h3 id="titreMorceau">Morceau</h3>
+        <p id="bibDevine" class="doux"></p>
+        <div class="ajout">
+          <input id="bibQuoi" type="search" maxlength="200" aria-label="Artiste et titre" placeholder="Artiste et titre">
+          <button id="bibTrouver" type="button">Écouter</button>
+        </div>
+        <p id="bibMorceauEtat" class="etat" role="status"></p>
+        <div id="bibMorceaux"></div>
+        <audio id="bibExtrait" hidden></audio>
+      </section>
       <h3>Notes</h3>
       <div id="bibNotes"></div>
       <p id="bibNotesEtat" class="etat" role="status"></p>
