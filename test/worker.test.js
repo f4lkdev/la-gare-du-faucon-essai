@@ -437,7 +437,7 @@ test("notes : jamais celle d'une IA, ni une note changée ailleurs, ni un autre 
 });
 test("notes : panne pendant une modification, aucun texte perdu", async () => {
   const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes, journal = console.error; console.error = () => {}; pannesApres = 0;
-  try { assert.equal((await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, texte: "neuf" })).statut, 503); } finally { console.error = journal; }
+  try { assert.equal((await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, texte: "neuf" })).erreur, "Le nouveau texte est écrit, mais l'ancien n'a pas pu être effacé. Les deux sont dans la note : corrige-la à nouveau."); } finally { console.error = journal; }
   for (const t of ["neuf", "un", "deux"]) assert.ok(textes(p).includes(t));
 });
 test("morceaux : extraits Deezer contrôlés, faux amis écartés", async () => {
@@ -461,4 +461,10 @@ test("artiste et titre devinés d'après le titre de la vidéo", () => {
   assert.deepEqual(devinerMorceau("Stardust – Music Sounds Better With You (Official Video) [HD]"), { artiste: "Stardust", titre: "Music Sounds Better With You" });
   assert.deepEqual(devinerMorceau("Cassius - Feeling feat. Someone"), { artiste: "Cassius", titre: "Feeling feat. Someone" });
   assert.equal(devinerMorceau("Roulé, le label de Thomas Bangalter : un disque par an"), null);
+});
+test("notes : jamais de contenu imbriqué effacé sans être vu", async () => {
+  const cookie = await connexion(), p = avecNotes(), n = (await lireJson("/api/notes?id=" + p.id, cookie)).notes, avant = textes(p);
+  p.blocs[3].has_children = true;
+  for (const c of [{ supprimer: true }, { texte: "neuf" }]) { const r = await lireJson("/api/notes/modifier", cookie, { id: p.id, note: n[0].id, avant: n[0].texte, ...c }); assert.equal(r.statut, 409); assert.match(r.erreur, /Notion/); }
+  assert.deepEqual(textes(p), avant);
 });

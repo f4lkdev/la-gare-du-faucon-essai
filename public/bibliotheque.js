@@ -250,7 +250,12 @@ export function creerBibliotheque({ $, api, dire, gererErreur, lienNotion, unive
       notes.set(id, r.notes); corrections.delete(n.id); aSupprimer = null;
       fiches = fiches.map((f) => (f.id === id ? { ...f, notes: r.notes.map((x) => x.texte).join("\n\n") } : f));
       fin = [(quoi.supprimer ? "Note supprimée. Elle reste récupérable dans la corbeille ou l'historique de Notion." : "Note modifiée.") + (r.copie ? "" : " La recherche n'est pas à jour."), true];
-    } catch (e) { fin = null; if (e.statut === 401 || courante === id) { notesOccupees = false; dessinerNotes(id); gererErreur(e, "bibNotesEtat"); } }
+    } catch (e) { fin = null; if (e.statut === 401 || courante === id) {
+      // La fiche a pu changer malgré l'erreur : la relire avant de laisser recommencer.
+      notesOccupees = false; aSupprimer = null;
+      if (e.statut !== 401) { notes.delete(id); await chargerNotes(id); if (quoi.texte && notes.get(id)?.find((x) => x.id === n.id)?.texte.includes(quoi.texte)) corrections.delete(n.id); if (courante === id && notes.has(id)) dessinerNotes(id); }
+      if (e.statut === 401 || courante === id) gererErreur(e, "bibNotesEtat");
+    } else notes.delete(id); }
     notesOccupees = false;
     if (fin && courante === id) { dessinerNotes(id); dire("bibNotesEtat", ...fin); } else if (fin && courante && notes.has(courante)) dessinerNotes(courante);
   }

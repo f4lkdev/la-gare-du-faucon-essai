@@ -62,14 +62,14 @@ export function creerBibliotheque({ notion, Refus }) {
         const texte = texteBrut(b[b.type]?.rich_text), titre = b.type === "heading_3" && TITRE_NOTE.exec(texte.trim());
         if (titre) notes.push(note = { id: b.id, qui: titre[1], date: titre[2], texte: "", blocs: [] });
         else if (!DANS_NOTE.includes(b.type)) note = null;
-        else if (note) note.blocs.push(b.id);
+        else if (note) { note.blocs.push(b.id); note.imbrique ||= Boolean(b.has_children); }
         if (!titre && note && texte) note.texte += (note.texte && "\n") + (PUCES.includes(b.type) ? "• " : "") + texte;
       }
       suite = r.has_more ? r.next_cursor : "";
     } while (suite);
     return notes.filter((n) => n.texte);
   }
-  const visibles = (notes) => notes.map(({ blocs, ...n }) => n);
+  const visibles = (notes) => notes.map(({ blocs, imbrique, ...n }) => n);
   const lireNotes = async (env, id) => ({ notes: visibles(await relever(env, await trouver(env, id))) });
 
   // La fiche fait foi ; la colonne n'est qu'une copie pour la recherche.
@@ -101,8 +101,13 @@ export function creerBibliotheque({ notion, Refus }) {
     if (!n) throw new Refus(404, "Cette note n'existe plus. Rouvre la vidéo.");
     if (n.qui !== "David") throw new Refus(403, "Seules tes notes peuvent être changées ici.");
     if (n.texte !== corps.avant) throw new Refus(409, "Cette note a changé entre-temps. Rouvre la vidéo.");
+    if (n.imbrique) throw new Refus(409, "Cette note contient des éléments que La Gare n'affiche pas. Change-la dans Notion.");
     if (texte) await notion(env, `/blocks/${page.id}/children`, { children: blocsNote(n.qui, n.date, texte).slice(1), position: { type: "after_block", after_block: { id: n.id } } }, "PATCH");
-    for (const b of texte ? n.blocs : [...n.blocs, n.id]) await notion(env, "/blocks/" + b, undefined, "DELETE");
+    try { for (const b of texte ? n.blocs : [...n.blocs, n.id]) await notion(env, "/blocks/" + b, undefined, "DELETE"); }
+    catch (e) {
+      if (!texte || !(e instanceof Refus)) throw e;
+      throw new Refus(e.statut, "Le nouveau texte est écrit, mais l'ancien n'a pas pu être effacé. Les deux sont dans la note : corrige-la à nouveau.");
+    }
     n.texte = texte;
     const restantes = notes.filter((x) => x.texte);
     return { notes: visibles(restantes), copie: await copier(env, page.id, restantes.map((x) => x.texte)) };
