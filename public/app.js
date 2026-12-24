@@ -95,6 +95,7 @@ async function apercu() {
   $("doublon").hidden = true; chaine = "";
   const lien = extraireLien([$("lien").value]);
   montrerHall(lien); replier(true);
+  $("versAchats").hidden = !lien || identifier(lien).plateforme !== "Autre";
   if (!lien) return;
   try {
     const a = await api("apercu?lien=" + encodeURIComponent(lien));
@@ -174,5 +175,8 @@ $("autre").addEventListener("click", () => {
 installerDictee({ bouton: $("micro"), champ: $("note"), dire: (texte, ok) => dire("dictee", texte, ok) });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Un produit va dans la base Achats, pas dans Sources.
+$("versAchats").addEventListener("click", () => { location.href = "achats/?" + new URLSearchParams({ lien: extraireLien([$("lien").value]), nom: $("titre").value.trim() }); });
+$("ongletAchats").addEventListener("click", () => { location.href = "achats/"; });
 $("ongletCarnet").addEventListener("click", () => { location.href = "carnet/"; });
 if (!versCarnet) demarrer();

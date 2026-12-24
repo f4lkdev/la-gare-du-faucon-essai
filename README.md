@@ -1,4 +1,4 @@
-# La Gare (0.5.6)
+# La Gare (0.5.7)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -21,7 +21,7 @@ Mini-appli Android de David : partager un lien, choisir ses univers, dicter une 
 
 | Nom | Contenu |
 | --- | --- |
-| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources et Univers |
+| `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources, Univers, Achats et à celles du carnet |
 | `CODE_ACCES` | Code long créé dans Bitwarden (24 caractères minimum) |
 
 Changer `CODE_ACCES` déconnecte tous les appareils.
@@ -56,6 +56,16 @@ Trajets, notes et photos, dans deux bases Notion (« Trajets » et « Notes du c
 - Un trajet a un usage (personnel, professionnel) et un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
 - Supprimer une note la met à la corbeille de Notion. Aucun trajet n'est supprimé.
 - Les adresses personnelles restent dans Notion, jamais dans ce dépôt.
+
+## Module Shopping list
+
+Produits mis de côté, prix notés et comparaison, dans la base Notion « Achats & veille prix » (`ACHATS_ID` dans `wrangler.jsonc`). Le module tient dans `public/achats/`, `src/achats.js` et `test/achats.test.js`.
+
+- La base doit être ajoutée à la connexion Notion « La Gare ».
+- Colonnes remplies par La Gare, lisibles dans Notion : « Prix vus » (`date | prix | magasin`), « Critères » (un par ligne), « Comparaison » (`nom | prix | critère : oui ; critère : non`). Une ligne illisible bloque l'écriture de sa colonne, pour ne rien effacer.
+- Les prix se notent à la main : La Gare ne lit pas les pages des magasins.
+- Aucun article n'est supprimé : « Acheté » et « Abandonné » le rangent dans « Réglés ».
+- Dates des soldes : `SOLDES` dans `public/achats/suivi.js`, à compléter à chaque saison.
 
 ## Miniatures
 

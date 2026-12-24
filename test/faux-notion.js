@@ -1,11 +1,12 @@
-// Petit Notion en mémoire pour le carnet : bases, pages, photos et liens courts. Utilisé par les tests et par l'essai local.
+// Petit Notion en mémoire pour le carnet et la Shopping list : bases, pages, photos et liens courts. Utilisé par les tests et par l'essai local.
 const colonnes = {
   trajets: { Trajet: "title", Statut: "select", Dates: "date", Usage: "select", "Moyen de transport": "select", "Énergie": "select", Motif: "select", "Itinéraire": "url", "Lieu de départ": "rich_text", "Lieu d'arrivée": "rich_text", "Km prévus": "number", "Durée prévue (min)": "number", "Péages prévus (€)": "number", "Véhicule": "rich_text", Station: "rich_text", "Km départ": "number", "Km retour": "number", "Batterie départ (%)": "number", "Batterie retour (%)": "number", "Jours facturés": "number", "Péages (€)": "number", "Coût recharges (€)": "number", "Coût évité (€)": "number", "Sans cette voiture": "select", "Note /5": "number", Recharges: "rich_text", "Remarques / incidents": "rich_text", "Piste d'amélioration": "rich_text", "Accès au véhicule (min)": "number", "Retour après dépôt (min)": "number", "Accès par": "select", "Trajet direct (min)": "number", "Rendez-vous": "url", "Km tracé": "number", Captures: "files", "Tracé": "files" },
   notes: { Note: "title", Type: "select", Date: "date", Texte: "rich_text", Trajet: "relation", "Compteur (km)": "number", "Batterie (%)": "number", Lieu: "rich_text", Lien: "url", Photos: "files", Miniatures: "files", Technique: "rich_text", Identifiant: "rich_text" },
+  achats: { Article: "title", Lien: "url", "Besoin / compatibilité": "rich_text", "Prix cible (€)": "number", "Meilleur prix vu (€)": "number", "Moment d'achat": "select", Statut: "select", "Dernière vérif": "date", "Où": "rich_text", "Prix vus": "rich_text", "Critères": "rich_text", Comparaison: "rich_text", Notes: "rich_text" },
 };
 const vide = { title: [], rich_text: [], files: [], relation: [] };
 export const idFaux = (n) => String(n).padStart(8, "0") + "-0000-4000-8000-000000000000";
-export const BASES = { trajets: idFaux(901), notes: idFaux(902) };
+export const BASES = { trajets: idFaux(901), notes: idFaux(902), achats: idFaux(903) };
 
 export function creerFauxNotion() {
   const pages = [], depots = new Map(), appels = [], liens = new Map();
@@ -52,7 +53,8 @@ export function creerFauxNotion() {
       const voulues = u.searchParams.getAll("filter_properties");
       if (voulues.some((c) => !colonnes[base][c])) return refuse("colonne demandée");
       let l = pages.filter((p) => p.parent.data_source_id === BASES[base] && !p.in_trash);
-      if (corps.filter) l = l.filter((p) => (p.properties[corps.filter.property].rich_text || []).map((m) => m.plain_text).join("") === corps.filter.rich_text.equals);
+      if (corps.filter?.url) l = l.filter((p) => p.properties[corps.filter.property].url === corps.filter.url.equals);
+      else if (corps.filter) l = l.filter((p) => (p.properties[corps.filter.property].rich_text || []).map((m) => m.plain_text).join("") === corps.filter.rich_text.equals);
       const de = Number(corps.start_cursor || 0);
       return Response.json({ results: structuredClone(l.slice(de, de + corps.page_size)), has_more: l.length > de + corps.page_size, next_cursor: String(de + corps.page_size) });
     }

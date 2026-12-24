@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.js";
-import { creerFauxNotion } from "./faux-notion.js";
+import { BASES, creerFauxNotion } from "./faux-notion.js";
 
 const PORT = 8788, CODE = "essai-local-essai-local-0", racine = new URL("../public/", import.meta.url);
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`, t = (x) => (x ? [{ plain_text: x }] : []);
@@ -20,6 +20,9 @@ const fiches = Array.from({ length: 230 }, (_, n) => ({
 }));
 let panne = Number(process.env.PANNE || 0); // PANNE=2 : la 2e lecture de Sources échoue une fois
 const carnet = creerFauxNotion(); // trajets, notes et photos du module Carnet
+const mot = (x) => ({ rich_text: x ? [{ text: { content: x } }] : [] });
+for (const [nom, moment, prix, cible, besoin, criteres, comparaison] of [["Casque de musique", "Black Friday"], ["Enceinte portable", "Black Friday"], ["Perceuse sans fil", "Pas pressé", 89], ["Lampe de bureau", "Soldes", 39.9, 30, "Travailler le soir sans éblouir.", "Intensité réglable\nPince\nPort USB", "Modèle A | 39,90 | Intensité réglable : oui ; Pince : non\nModèle B | 45 | Pince : oui"], ["Sac à dos", "Soldes"]])
+  await carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES.achats }, properties: { Article: { title: [{ text: { content: nom } }] }, "Moment d'achat": { select: { name: moment } }, Statut: { select: { name: "À étudier" } }, "Besoin / compatibilité": mot(besoin), "Critères": mot(criteres), Comparaison: mot(comparaison), "Prix cible (€)": { number: cible || null }, "Meilleur prix vu (€)": { number: prix || null }, "Dernière vérif": { date: prix ? { start: "2026-11-27" } : null } } }) });
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
 globalThis.fetch = async (url, o = {}) => {
   const rendu = await carnet.repondre(url, o);
@@ -59,11 +62,11 @@ const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "t
 // Comme Cloudflare : la règle du carnet remplace celle de La Gare pour la politique de contenu.
 const [entetes, entetesCarnet] = readFileSync(new URL("_headers", racine), "utf8").split("/carnet/*").map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
 const ASSETS = { async fetch(r) {
-  const nom = new URL(r.url).pathname.slice(1).replace(/^(carnet\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
-  if (!/^(carnet\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
+  if (!/^((carnet|achats)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
   try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
-const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS };
+const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, ASSETS };
 createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
   const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);
