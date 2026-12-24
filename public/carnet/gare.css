@@ -1,0 +1,21 @@
+/* Habillage du carnet aux couleurs de La Gare. Sans ce fichier, le carnet garde son propre style. */
+@font-face { font-family:Jost; src:url(../jost.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+/* Mêmes jeux de couleurs que style.css. */
+[data-theme="violet"][data-mode="sombre"] { color-scheme:dark; --fond:#1B0A33; --salle:#2D1553; --choix:#7B3FE4; --surChoix:#FFFFFF; --trait:#8E6CC4; --toit:#F5BE32; --bordToit:#F5BE32; --surToit:#1B0A33; --accent:#F5BE32; --texte:#F4EEFC; --doux:#C3B0DD; --ok:#8FE0B0; --non:#FF9DA8; }
+[data-theme="violet"][data-mode="clair"] { color-scheme:light; --fond:#FAF7FF; --salle:#ECE3FA; --choix:#6A2FD0; --surChoix:#FFFFFF; --trait:#8E6CC4; --toit:#F5BE32; --bordToit:#A06F00; --surToit:#1B0A33; --accent:#6A2FD0; --texte:#1B0A33; --doux:#5C4A78; --ok:#17663A; --non:#A3222F; }
+[data-theme="tricolore"][data-mode="sombre"] { color-scheme:dark; --fond:#0B0C10; --salle:#1B1D25; --choix:#2B5CE6; --surChoix:#F3F5EF; --trait:#666C82; --toit:#F04A3E; --bordToit:#F04A3E; --surToit:#0B0C10; --accent:#6F9BFF; --texte:#F3F5EF; --doux:#A9ADB8; --ok:#8FE0B0; --non:#FF9DA8; }
+[data-theme="tricolore"][data-mode="clair"] { color-scheme:light; --fond:#F6F7F3; --salle:#E4E7EE; --choix:#0B3DBE; --surChoix:#FFFFFF; --trait:#6B7285; --toit:#F04A3E; --bordToit:#B3261C; --surToit:#0B0C10; --accent:#0B3DBE; --texte:#0B0C10; --doux:#4E5464; --ok:#17663A; --non:#A3222F; }
+[data-theme="graphite"][data-mode="sombre"] { color-scheme:dark; --fond:#1D1E23; --salle:#2B2C34; --choix:#C9B8F0; --surChoix:#1D1E23; --trait:#7C7E92; --toit:#E0B84C; --bordToit:#E0B84C; --surToit:#1D1E23; --accent:#E0B84C; --texte:#ECEAF1; --doux:#A9ADB8; --ok:#8FE0B0; --non:#FF9DA8; }
+[data-theme="graphite"][data-mode="clair"] { color-scheme:light; --fond:#F5F4F8; --salle:#E6E3ED; --choix:#5B4691; --surChoix:#FFFFFF; --trait:#7A7790; --toit:#E0B84C; --bordToit:#8A6A14; --surToit:#1D1E23; --accent:#5B4691; --texte:#1D1E23; --doux:#55535F; --ok:#17663A; --non:#A3222F; }
+:root[data-theme] { --bg:var(--fond); --panel:var(--salle); --ink:var(--texte); --mute:var(--doux); --line:var(--trait); --blue:var(--choix); --on:var(--surChoix); --link:var(--accent); }
+body { font-family:Jost, system-ui, sans-serif; }
+header { background:var(--fond); color:var(--texte); }
+header .wrap { padding-top:14px; padding-bottom:10px; }
+.titre { display:grid; gap:2px; }
+.gare { display:inline-flex; align-items:center; min-height:44px; color:var(--accent); font-weight:600; text-decoration:none; justify-self:start; }
+.gare::before { content:"←"; margin-right:8px; }
+header h1 { font-size:28px; font-weight:600; }
+nav { background:var(--salle); }
+nav button { color:var(--doux); } nav button[aria-current=page] { background:none; color:var(--accent); }
+.trip .row button:not(.main), dialog button:not(.main):not(.yes):not(.no) { background:var(--fond); }
+.st { color:var(--fond); background:var(--doux); }

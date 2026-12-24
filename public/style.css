@@ -99,7 +99,7 @@ dialog::backdrop { background:rgb(0 0 0 / .6); } dialog h2:not(:first-child) { m
 .vue i { width:32px; } .vue i:nth-child(1) { height:8px; background:var(--toit); clip-path:polygon(50% 0, 100% 100%, 0 100%); } .vue i:nth-child(2) { width:26px; height:12px; background:var(--choix); } .vue i:nth-child(3) { height:3px; background:var(--toit); }
 
 /* Onglets */
-#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(2, minmax(0, 280px)); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
+#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(3, minmax(0, 200px)); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
 #onglets button { min-height:60px; border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
 main:has(#onglets:not([hidden])) { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
 main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #biblio) { display:none; }
