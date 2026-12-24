@@ -4,9 +4,9 @@ import { dessinerIcone } from "./icones.js";
 const Reconnaissance = window.SpeechRecognition || window.webkitSpeechRecognition;
 const erreurs = { "not-allowed": "micro refusé", "service-not-allowed": "dictée non autorisée", network: "service de dictée injoignable", "no-speech": "aucune voix entendue", "audio-capture": "micro introuvable" };
 
-export function installerDictee({ bouton, champ, dire }) {
+export function installerDictee({ bouton, champ, dire, nom = "Dicter la note" }) {
   let ecoute = null;
-  const etat = (actif) => { bouton.setAttribute("aria-label", actif ? "Arrêter la dictée" : "Dicter la note"); bouton.classList.toggle("ecoute", actif); bouton.replaceChildren(dessinerIcone(actif ? "stop" : "micro")); };
+  const etat = (actif) => { bouton.setAttribute("aria-label", actif ? "Arrêter la dictée" : nom); bouton.classList.toggle("ecoute", actif); bouton.replaceChildren(dessinerIcone(actif ? "stop" : "micro")); };
   etat(false);
   bouton.hidden = !Reconnaissance;
   bouton.addEventListener("click", () => {

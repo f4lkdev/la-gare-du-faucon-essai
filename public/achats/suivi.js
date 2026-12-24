@@ -73,6 +73,7 @@ export function bilan(criteres, produits) {
 // Message prêt à coller dans une IA, avec l'en-tête de la BTLIA.
 export function demandeIA(a, date) {
   return [`[BTLIA] DE : David`, "RÉPONSE À : —", `PROJET : Shopping list | TYPE : DEMANDE | OBJET : ${a.nom} | ${date}`, "",
+    ...(a.type ? [`Type de produit : ${a.type}`] : []), ...(a.reference ? [`Référence : ${a.reference}`] : []),
     `Besoin : ${a.besoin || "à préciser"}`, `Critères : ${a.criteres.join(" ; ") || "à proposer"}`,
     `Produits repérés : ${a.produits.map((p) => p.nom + (p.prix ? ` (${euros(p.prix)})` : "")).join(" ; ") || "aucun"}`,
     ...(a.lien ? [`Lien : ${a.lien}`] : []), `Meilleur prix vu : ${a.meilleur ? euros(a.meilleur) : "aucun"}`,

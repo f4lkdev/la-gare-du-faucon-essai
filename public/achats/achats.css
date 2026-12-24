@@ -36,3 +36,5 @@ summary { display:flex; align-items:center; min-height:48px; color:var(--accent)
 .choix { padding-top:0; }
 #etat:not(:empty) { position:fixed; left:16px; right:16px; bottom:16px; z-index:3; max-width:528px; margin:auto; padding:13px 16px; border-radius:6px; background:var(--texte); color:var(--fond); font-weight:500; } #etat a { color:inherit; }
 @media (max-width:359px) { .ligne { flex-direction:column; } .ligne button { width:100%; } }
+.discret + button { margin-top:8px; }
+.note textarea { padding-right:76px; }
