@@ -3,13 +3,17 @@ import { installerApparence } from "./apparence.js";
 import { creerBibliotheque } from "./bibliotheque.js";
 import { installerDictee } from "./dictee.js";
 import { creerUnivers } from "./univers.js";
+import { hoteItineraire } from "./carnet/itineraire.js";
 
 const $ = (id) => document.getElementById(id);
 const dire = (id, texte, ok) => { $(id).textContent = texte; $(id).className = "etat" + (ok === undefined ? "" : ok ? " ok" : " non"); };
 const montrer = (...ids) => { for (const id of ["connexion", "fini", "formSource"]) $(id).hidden = !ids.includes(id); $("hall").hidden = ids.includes("connexion"); };
 
 const partage = lirePartage(location.search);
-history.replaceState(null, "", location.pathname); // le lien partagé ne reste pas dans l'adresse
+// Un trajet partagé depuis Maps ou Waze ouvre le carnet, qui propose aussi de revenir ici.
+const versCarnet = !new URLSearchParams(location.search).has("sources") && Boolean(hoteItineraire(partage.lien));
+if (versCarnet) location.replace("carnet/" + location.search);
+if (!versCarnet) history.replaceState(null, "", location.pathname); // le lien partagé ne reste pas dans l'adresse
 
 const choisis = { intentions: new Set() };
 let titreModifie = false, numeroApercu = 0, chaine = "", pret = false;
@@ -170,4 +174,5 @@ $("autre").addEventListener("click", () => {
 installerDictee({ bouton: $("micro"), champ: $("note"), dire: (texte, ok) => dire("dictee", texte, ok) });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-demarrer();
+$("ongletCarnet").addEventListener("click", () => { location.href = "carnet/"; });
+if (!versCarnet) demarrer();
