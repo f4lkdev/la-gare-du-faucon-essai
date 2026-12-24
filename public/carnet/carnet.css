@@ -148,3 +148,5 @@ details>div{display:grid;gap:14px;padding-top:6px}
 .carte .fin{fill:var(--link)}
 #tc-p label{align-items:center}
 #tc-p input{flex:none;width:24px;height:24px;min-height:0;margin:0}
+#rdv{margin-top:16px;border-left:6px solid var(--yellow)}
+#rdv[hidden]{display:none}
