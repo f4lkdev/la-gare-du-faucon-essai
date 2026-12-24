@@ -9,10 +9,11 @@ import { aUnTrace, NOMS } from "../public/icones.js";
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test", ID = "LfvnZT51H8M";
 const env = { NOTION_TOKEN: "jeton-factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ASSETS: { fetch: async () => new Response("page") } };
 const vraiDelai = setTimeout; globalThis.setTimeout = (f) => vraiDelai(f, 0); // pas d'attente dans les tests
-let confond = false, pannesApres = Infinity;
+let confond = false, pannesApres = Infinity, sansColonne = null, coupure = false;
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const brut = (rt) => (rt || []).map((m) => ({ ...m, plain_text: m.text?.content ?? m.plain_text }));
 const texte = (t) => [{ plain_text: t }];
+const enBloc = (b) => ({ type: b.type, [b.type]: { rich_text: brut(b[b.type].rich_text) } });
 const unUnivers = (n, nom, branches, role) => ({ id: id(n), parent: { data_source_id: "univers" }, properties: { Nom: { title: texte(nom) }, "Icône": { rich_text: texte("⭐") }, Ordre: { number: n }, "Sous-branches": { rich_text: texte(branches.join("\n")) }, "Rôle": { select: role ? { name: role } : null } } });
 const fiche = (n, domaines, playlists = []) => ({ id: id(n), parent: { data_source_id: "base" }, properties: { Domaine: { multi_select: domaines.map((name) => ({ name })) }, Playlist: { multi_select: playlists.map((name) => ({ name })) } } });
 let appels = [], existants = [], statutNotion = 200, pages = [], suite = 100;
@@ -31,6 +32,18 @@ globalThis.fetch = async (url, o = {}) => {
     const t = pages.filter((p) => p.parent.data_source_id === "univers" && !p.in_trash), de = Number(corps.start_cursor || 0);
     return Response.json({ results: reduire(t.slice(de, de + 2)), has_more: t.length > de + 2, next_cursor: String(de + 2) });
   }
+  if (chemin.endsWith("/base/query") && !corps.filter) {
+    if (demandees.includes(sansColonne)) return faux("Could not find property");
+    const t = pages.filter((p) => p.parent.data_source_id === "base" && !p.in_trash), de = Number(corps.start_cursor || 0), n = corps.page_size;
+    return Response.json({ results: reduire(t.slice(de, de + n)), has_more: t.length > de + n, next_cursor: t.length > de + n ? String(de + n) : null });
+  }
+  const blocs = /\/blocks\/([^/]+)\/children$/.exec(chemin)?.[1];
+  if (blocs) {
+    const p = pages.find((x) => x.id === blocs); p.blocs ||= [];
+    if (o.method === "PATCH") { if (coupure) throw new Error("délai"); p.blocs.push(...corps.children.map(enBloc)); return Response.json({ results: corps.children }); }
+    const de = Number(new URL(url).searchParams.get("start_cursor") || 0);
+    return Response.json({ results: p.blocs.slice(de, de + 100), has_more: p.blocs.length > de + 100, next_cursor: String(de + 100) });
+  }
   if (chemin.endsWith("/base/query")) {
     if (corps.filter.or) {
       const types = { URL: "url", "ID source": "rich_text" };
@@ -42,7 +55,7 @@ globalThis.fetch = async (url, o = {}) => {
     return Response.json({ results: reduire(t.slice(0, corps.page_size)), has_more: t.length > corps.page_size });
   }
   if (url.endsWith("/pages") && o.method === "POST") {
-    const p = { id: id(++suite), url: "https://www.notion.so/nouvelle", parent: corps.parent, properties: structuredClone(corps.properties) };
+    const p = { id: id(++suite), url: "https://www.notion.so/nouvelle", parent: corps.parent, properties: structuredClone(corps.properties), blocs: (corps.children || []).map(enBloc) };
     for (const v of Object.values(p.properties)) for (const t of ["title", "rich_text"]) if (v[t]) v[t] = brut(v[t]);
     if (corps.parent.data_source_id === "univers") p.properties["Rôle"] ||= { select: null }; // Notion renvoie aussi les colonnes vides
     pages.push(p); return Response.json(p);
@@ -63,7 +76,7 @@ const appel = (chemin, { corps, cookie, origine = BASE, methode } = {}) => worke
   body: corps === undefined ? undefined : typeof corps === "string" ? corps : JSON.stringify(corps),
 }), env);
 const connexion = async () => (await appel("/api/connexion", { corps: { code: CODE } })).headers.get("Set-Cookie").split(";")[0];
-test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; pages = depart(); suite = 100; confond = false; pannesApres = Infinity; });
+test.beforeEach(() => { appels = []; existants = []; statutNotion = 200; pages = depart(); suite = 100; confond = false; pannesApres = Infinity; sansColonne = null; coupure = false; });
 const creations = () => appels.filter((a) => a.url.endsWith("/pages") && a.method === "POST");
 const modif = async (corps, cookie) => { const r = await appel("/api/univers/modifier", { cookie: cookie || await connexion(), corps }); return { statut: r.status, ...(await r.json()) }; };
 const noms = (n, col = "Domaine") => pages.find((p) => p.id === id(n)).properties[col].multi_select.map((o) => o.name);
@@ -303,4 +316,85 @@ test("chaque fichier demandé par la page est bien dans public/", () => {
   const demandes = [...lire("index.html").matchAll(/(?:src|href)="([^":#]+)"/g), ...lire("style.css").matchAll(/url\(([^)]+)\)/g), ...lire("manifest.webmanifest").matchAll(/"src": "([^"]+)"/g)].map((m) => m[1]);
   assert.ok(demandes.includes("avatar.webp") && demandes.includes("jost.woff2"));
   for (const f of [...demandes, "jost-licence.txt"]) assert.ok(existsSync(new URL("../public/" + f, import.meta.url)), f);
+});
+
+// --- Bibliothèque ---
+const video = (n, o = {}) => ({ id: id(n), url: "https://www.notion.so/f" + n, created_time: "2026-12-24T02:00:00.000Z", parent: { data_source_id: "base" }, blocs: o.blocs, properties: {
+  Titre: { title: texte("Vidéo " + n) }, URL: { url: "url" in o ? o.url : "https://youtu.be/" + ID }, Statut: { select: o.statut ? { name: o.statut } : null }, Plateforme: { select: o.plateforme === null ? null : { name: o.plateforme || "YouTube" } },
+  "ID source": { rich_text: texte(o.source ?? ID) }, "Chaîne / auteur": { rich_text: texte("Chaîne") }, "Résumé": { rich_text: texte("Résumé") }, Notes: { rich_text: texte(o.notes || "") },
+  Domaine: { multi_select: [{ name: "VST" }] }, "Étiquettes": { multi_select: [{ name: "À tester" }] }, Playlist: { multi_select: [] } } });
+const lireJson = async (chemin, cookie, corps) => { const r = await appel(chemin, { cookie, corps }); return { statut: r.status, ...(await r.json()) }; };
+
+test("bibliothèque et notes : connexion obligatoire", async () => {
+  for (const [c, corps] of [["/api/bibliotheque"], ["/api/notes?id=" + id(200)], ["/api/notes", { id: id(200), texte: "a" }]]) assert.equal((await appel(c, { corps })).status, 401);
+  assert.equal(appels.length, 0);
+});
+test("bibliothèque : paquets de 100, récentes d'abord, fiches complètes", async () => {
+  const cookie = await connexion();
+  for (let i = 0; i < 150; i++) pages.push(video(200 + i));
+  const a = await lireJson("/api/bibliotheque", cookie), b = await lireJson("/api/bibliotheque?suite=" + a.suite, cookie);
+  assert.equal(a.fiches.length, 100); assert.equal(b.fiches.length, 50); assert.equal(b.suite, null);
+  assert.equal(new Set([...a.fiches, ...b.fiches].map((f) => f.id)).size, 150);
+  assert.deepEqual(appels.at(-1).corps.sorts, [{ timestamp: "created_time", direction: "descending" }]);
+  assert.deepEqual(a.fiches[0], { id: id(200), titre: "Vidéo 200", lien: "https://youtu.be/" + ID, notion: "https://www.notion.so/f200", plateforme: "YouTube", video: ID, chaine: "Chaîne", resume: "Résumé", notes: "", domaines: ["VST"], playlists: [], intentions: ["À tester"], ajout: "2026-12-24T02:00:00.000Z" });
+});
+test("bibliothèque : écartées absentes, identifiant YouTube contrôlé", async () => {
+  pages.push(video(200, { statut: "Écarté" }), video(201, { plateforme: "Facebook", url: "https://fb.watch/x", source: "12345678901" }), video(202, { source: "" }), video(203, { source: "../../../x", url: null }), video(204, { plateforme: null, url: "javascript:alert(1)", source: "" }));
+  const { fiches } = await lireJson("/api/bibliotheque", await connexion());
+  assert.deepEqual(fiches.map((f) => f.video), ["", ID, "", ""]);
+  assert.equal(fiches[3].lien, "", "un lien qui n'est pas http est écarté"); assert.equal(fiches[2].lien, "");
+});
+test("bibliothèque : sans colonne Notes elle s'ouvre, sans Domaine elle s'arrête", async () => {
+  const cookie = await connexion(), journal = console.error; console.error = () => {};
+  try {
+    pages.push(video(200)); sansColonne = "Notes"; delete pages.at(-1).properties.Notes;
+    const r = await lireJson("/api/bibliotheque", cookie); assert.equal(r.statut, 200); assert.equal(r.fiches[0].notes, "");
+    delete pages.at(-1).properties.Domaine; sansColonne = null;
+    assert.equal((await lireJson("/api/bibliotheque", cookie)).statut, 502);
+  } finally { console.error = journal; }
+  const avant = appels.length;
+  for (const s of ["a b", "x".repeat(600)]) assert.equal((await lireJson("/api/bibliotheque?suite=" + encodeURIComponent(s), cookie)).statut, 400);
+  assert.equal(appels.length, avant);
+});
+test("notes : partage, ajout long, IA, et plus de 100 blocs", async () => {
+  const cookie = await connexion(), b = (type, t) => ({ type, [type]: { rich_text: texte(t) } });
+  await appel("/api/sources", { cookie, corps: { lien: "https://a.fr", titre: "T", choix: [], note: "au départ" } });
+  const p = pages.at(-1); assert.equal(p.properties.Notes.rich_text[0].plain_text, "au départ");
+  p.blocs.push(b("heading_2", "Analyse"), ...Array.from({ length: 120 }, (_, i) => b("paragraph", "ligne " + i)), b("heading_3", "📝 Note de Gemini (24/12/2026 01:00)"), b("paragraph", "un"), b("paragraph", "deux"), b("divider", ""), b("paragraph", "hors note"));
+  const avant = structuredClone(p.blocs), long = "é".repeat(2500);
+  const r = await lireJson("/api/notes", cookie, { id: p.id, texte: "  " + long + " " });
+  assert.equal(r.statut, 201); assert.equal(r.copie, true); assert.equal(r.note.texte, long); assert.match(r.note.date, /^\d\d\/\d\d\/\d{4} \d\d:\d\d$/);
+  assert.deepEqual(p.blocs.slice(0, avant.length), avant, "les blocs existants ne bougent pas");
+  assert.equal(appels.filter((a) => a.method === "PATCH" && a.url.includes("/blocks/")).length, 1);
+  assert.deepEqual((await lireJson("/api/notes?id=" + p.id, cookie)).notes, [{ qui: "David", date: "au partage", texte: "au départ" }, { qui: "Gemini", date: "24/12/2026 01:00", texte: "un\ndeux" }, { qui: "David", date: r.note.date, texte: long }]);
+  assert.equal(brut(p.properties.Notes.rich_text).map((m) => m.plain_text).join(""), "au départ\n\n" + long);
+});
+test("notes : heure de Paris", async () => {
+  const cookie = await connexion(), vrai = Date.now; pages.push(video(200));
+  Date.now = () => Date.UTC(2026, 11, 24, 2, 30);
+  try { assert.equal((await lireJson("/api/notes", await connexion(), { id: id(200), texte: "a" })).note.date, "24/12/2026 03:30"); } finally { Date.now = vrai; }
+});
+test("notes : jamais sur une page hors de Sources, ni à la corbeille, ni invalides", async () => {
+  const cookie = await connexion(); pages.push(video(200)); pages.push({ ...video(201), in_trash: true });
+  for (const n of [1, 201]) {
+    assert.equal((await lireJson("/api/notes?id=" + id(n), cookie)).statut, 404);
+    assert.equal((await lireJson("/api/notes", cookie, { id: id(n), texte: "a" })).statut, 404);
+  }
+  for (const c of [{ id: id(200), texte: " " }, { id: id(200), texte: "a".repeat(10001) }, { id: id(200) }, { id: "../users", texte: "a" }]) assert.equal((await lireJson("/api/notes", cookie, c)).statut, 400);
+  assert.ok(!appels.some((a) => a.url.includes("/blocks/") || a.method === "PATCH"));
+});
+test("notes : copie en panne, la note est gardée ; coupure, message prudent", async () => {
+  const cookie = await connexion(), journal = console.error; pages.push(video(200)); console.error = () => {};
+  try {
+    pannesApres = 0;
+    const r = await lireJson("/api/notes", cookie, { id: id(200), texte: "a" });
+    assert.equal(r.statut, 201); assert.equal(r.copie, false); assert.equal(pages.at(-1).blocs.length, 2);
+    coupure = true;
+    const c = await lireJson("/api/notes", cookie, { id: id(200), texte: "b" });
+    assert.equal(c.statut, 504); assert.match(c.erreur, /Ouvre la fiche/);
+  } finally { console.error = journal; }
+});
+test("la page n'ouvre que le lecteur YouTube sans cookie", () => {
+  const h = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  assert.equal(/frame-src ([^;]+);/.exec(h)?.[1], "https://www.youtube-nocookie.com");
 });

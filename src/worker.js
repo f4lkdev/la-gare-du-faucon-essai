@@ -1,5 +1,6 @@
 // Petit serveur de La Gare : garde la clé Notion et range les partages dans Sources.
 import { adresseMiniature, identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
+import { blocsNote, creerBibliotheque } from "./bibliotheque.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -79,6 +80,7 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
 }
 
 const univers = creerGestionUnivers({ notion, Refus });
+const bibliotheque = creerBibliotheque({ notion, Refus });
 
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
@@ -130,14 +132,6 @@ function listeDeNoms(valeur, maximum) {
 
 const enChoix = (noms) => ({ multi_select: noms.map((name) => ({ name })) });
 
-function blocsNote(note) {
-  if (!note) return [];
-  return [
-    { type: "heading_3", heading_3: { rich_text: enTexte("📝 Note de David (au partage)") } },
-    { type: "paragraph", paragraph: { rich_text: enMorceaux(note) } },
-  ];
-}
-
 // --- Demandes de la page ---
 
 const options = async (env) => ({ univers: await univers.lister(env), intentions: INTENTIONS });
@@ -175,8 +169,9 @@ async function envoyer(env, corps) {
       Domaine: enChoix(domaines),
       "Étiquettes": enChoix(intentions),
       Playlist: enChoix(playlists),
+      ...(note && { Notes: { rich_text: enMorceaux(note) } }), // copie pour la recherche
     },
-    children: blocsNote(note),
+    children: note ? blocsNote("David", "au partage", note) : [],
   });
   return json({ url: page.url, titre }, 201);
 }
@@ -201,6 +196,9 @@ async function repondre(requete, env) {
   if (route === "GET /api/apercu") return json(await apercu(env, url.searchParams.get("lien")));
   if (route === "POST /api/univers") return json(await univers.creer(env, await lireCorps(requete)), 201);
   if (route === "POST /api/univers/modifier") return json(await univers.modifier(env, await lireCorps(requete)));
+  if (route === "GET /api/bibliotheque") return json(await bibliotheque.lister(env, url.searchParams.get("suite")));
+  if (route === "GET /api/notes") return json(await bibliotheque.lireNotes(env, url.searchParams.get("id")));
+  if (route === "POST /api/notes") return json(await bibliotheque.ajouterNote(env, await lireCorps(requete)), 201);
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
   throw new Refus(404, "Adresse inconnue.");
 }
