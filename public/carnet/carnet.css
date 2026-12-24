@@ -99,6 +99,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .trip .strip{display:flex;gap:6px;overflow-x:auto}
 .trip .strip img{width:84px;height:84px;object-fit:cover;border-radius:6px;flex:none;display:block}
 .trip .row button:not(.main){background:var(--bg)}
+.row a.btn{min-height:44px;border-radius:8px;padding:8px 16px;background:var(--panel);color:inherit;font-weight:600;text-decoration:none}
 .gps{display:flex;flex-wrap:wrap;gap:4px 18px}.gps a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .st{border-radius:6px;padding:2px 9px;font-size:14px;font-weight:700;background:var(--line)}
 .st.on{background:var(--yellow);color:#15181b}

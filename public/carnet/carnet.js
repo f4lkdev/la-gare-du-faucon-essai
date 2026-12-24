@@ -293,8 +293,8 @@ const km=t=>t['Km départ']!=null&&t['Km retour']!=null?t['Km retour']-t['Km dé
 function plan(t){
   const a=t['Lieu de départ'],b=t["Lieu d'arrivée"],p=[t['Km prévus']!=null&&fr(t['Km prévus'])+' km prévus',t['Durée prévue (min)']!=null&&hm(t['Durée prévue (min)'])+' de conduite',t['Péages prévus (€)']!=null&&fr(t['Péages prévus (€)'])+' € de péages'].filter(Boolean).join(', ');
   const way=a&&b?`De ${a} à ${b}`:b?`Vers ${b}`:a?`Depuis ${a}`:'',txt=[way,p].filter(Boolean).join(' : '),L=[];
-  if(t.Statut!=='Terminé'&&t.Statut!=='Annulé'){if(web(t['Itinéraire']))L.push(['Ouvrir l’itinéraire',t['Itinéraire']]);else if(b)L.push(['Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(b)+(a?'&origin='+encodeURIComponent(a):'')]);if(b)L.push(['Waze','https://waze.com/ul?navigate=yes&q='+encodeURIComponent(b)])}
-  return(txt?`<p>${esc(txt)}</p>`:'')+(L.length?`<p class="gps">${L.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</p>`:'');
+  if(t.Statut!=='Terminé'&&t.Statut!=='Annulé'){if(web(t['Itinéraire']))L.push(['Ouvrir l’itinéraire',t['Itinéraire']]);else if(b)L.push(['Google Maps','https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(b)+(a?'&origin='+encodeURIComponent(a):'')]);if(b)L.push(['Waze','https://waze.com/ul?navigate=yes&q='+encodeURIComponent(b)],['Comparer scooter et voiture','../route/#'+new URLSearchParams({vers:b})])}
+  return(txt?`<p>${esc(txt)}</p>`:'')+(L.length?`<p class="gps">${L.map(([n,u])=>`<a href="${esc(u)}"${web(u)?' target="_blank" rel="noopener"':''}>${n}</a>`).join('')}</p>`:'');
 }
 function renderTrips(){
   if(!tripsOk)return;

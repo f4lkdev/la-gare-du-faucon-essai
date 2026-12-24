@@ -2,6 +2,8 @@
 import { adresseMiniature, identifier, nettoyerTitre, simplifierLien } from "../public/partage.js";
 import { blocsNote, creerBibliotheque } from "./bibliotheque.js";
 import { creerCarnet } from "./carnet.js";
+import { creerRoute } from "./route.js";
+import { creerTomTom } from "./tomtom.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
 const NOTION = "https://api.notion.com/v1";
@@ -83,6 +85,7 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
 const univers = creerGestionUnivers({ notion, Refus });
 const bibliotheque = creerBibliotheque({ notion, Refus });
 const repondreCarnet = creerCarnet({ notion, Refus });
+const repondreRoute = creerRoute({ fournisseur: creerTomTom({ Refus }), Refus });
 
 async function chercherDoublon(env, lien, video) {
   const filtres = [...new Set([lien, simplifierLien(lien)])].map((l) => ({ property: "URL", url: { equals: l } }));
@@ -204,6 +207,8 @@ async function repondre(requete, env) {
   if (route === "POST /api/sources") return envoyer(env, await lireCorps(requete));
   const carnet = url.pathname.startsWith("/api/carnet/") && (await repondreCarnet(env, requete, url, { json, lireCorps }));
   if (carnet) return carnet;
+  const trajet = url.pathname.startsWith("/api/route/") && (await repondreRoute(env, requete, url, { json, lireCorps }));
+  if (trajet) return trajet;
   throw new Refus(404, "Adresse inconnue.");
 }
 

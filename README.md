@@ -1,4 +1,4 @@
-# La Gare (0.5.1)
+# La Gare (0.6.0)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -23,6 +23,7 @@ Mini-appli Android de David : partager un lien, choisir ses univers, dicter une 
 | --- | --- |
 | `NOTION_TOKEN` | Clé de la connexion Notion « La Gare », limitée aux bases Sources et Univers |
 | `CODE_ACCES` | Code long créé dans Bitwarden (24 caractères minimum) |
+| `CLE_TOMTOM` | Clé TomTom, pour l'écran « Y aller ». Sans elle, cet écran le dit et le reste marche |
 
 Changer `CODE_ACCES` déconnecte tous les appareils.
 
@@ -54,6 +55,17 @@ Trajets, notes et photos, dans deux bases Notion (« Trajets » et « Notes du c
 - Un trajet a un usage (personnel, professionnel) et un moyen de transport. Les règles de l'expérimentation (3 jours, une essence par mois) ne valent que pour « Autopartage ».
 - Supprimer une note la met à la corbeille de Notion. Aucun trajet n'est supprimé.
 - Les adresses personnelles restent dans Notion, jamais dans ce dépôt.
+
+## Module « Y aller »
+
+Compare le scooter et l'autopartage de porte à porte, donne l'heure de départ, puis ouvre Waze. Le module tient dans `public/route/`, `src/route.js`, `src/tomtom.js` et `test/route.test.js`.
+
+- `calcul.js` : les additions et le conseil, sans réseau. `src/route.js` choisit les trajets à demander.
+- `src/tomtom.js` est le seul fichier qui connaît TomTom. Pour changer de service, écrire un autre fichier avec `pret`, `chercher` et `trajet`, et le brancher dans `src/worker.js`.
+- Avec une voiture garée (« Je me gare ici »), le calcul part de la voiture. Sinon, il passe par la borne.
+- La position n'est lue que sur cet écran, après un appui. `_headers` la bloque partout ailleurs.
+- La borne, le domicile et la voiture garée restent sur le téléphone. Pour un calcul, les points utiles passent par le serveur de La Gare et vont chez TomTom. Rien n'est écrit dans Notion ni dans le journal.
+- Le mode deux-roues de TomTom est en test (bêta). Google ne propose pas ce calcul en France.
 
 ## Miniatures
 
