@@ -194,6 +194,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 // Un produit va dans la base Achats, pas dans Sources.
 $("versAchats").addEventListener("click", () => { location.href = "achats/?" + new URLSearchParams({ lien: completerLien($("lien").value), nom: $("titre").value.trim() }); });
 $("ongletAchats").addEventListener("click", () => { location.href = "achats/"; });
+$("ongletRobert").addEventListener("click", () => { location.href = "robert/"; });
 $("ongletNotes").addEventListener("click", () => { location.href = "notes/"; });
 $("ongletCarnet").addEventListener("click", () => { location.href = "carnet/"; });
 if (!versCarnet) demarrer();

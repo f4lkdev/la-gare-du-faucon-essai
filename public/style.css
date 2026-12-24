@@ -109,8 +109,8 @@ dialog::backdrop { background:rgb(0 0 0 / .6); } dialog h2:not(:first-child) { m
 .vue i { width:32px; } .vue i:nth-child(1) { height:8px; background:var(--toit); clip-path:polygon(50% 0, 100% 100%, 0 100%); } .vue i:nth-child(2) { width:26px; height:12px; background:var(--choix); } .vue i:nth-child(3) { height:3px; background:var(--toit); }
 
 /* Onglets */
-#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(5, auto); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
-#onglets button { min-height:60px; padding:0 clamp(4px, 2vw, 28px); font-size:clamp(12.5px, 3.9vw, 16px); border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
+#onglets { position:fixed; left:0; right:0; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(6, auto); justify-content:center; padding-bottom:env(safe-area-inset-bottom); background:var(--salle); }
+#onglets button { min-height:60px; padding:0 clamp(3px, 1.300vw, 24px); font-size:clamp(11.5px, 3.500vw, 16px); border:0; border-radius:0; color:var(--doux); } #onglets button[aria-current] { color:var(--accent); font-weight:600; }
 main:has(#onglets:not([hidden])) { padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
 main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #biblio) { display:none; }
 

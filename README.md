@@ -1,4 +1,4 @@
-# La Gare (0.5.10)
+# La Gare (0.5.11)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -79,6 +79,16 @@ Notes écrites ou dictées, avec ou sans lien, dans la base Notion « Notes rapi
 - La Gare affiche les notes qui ne sont pas « Classée ». Une note qui contient autre chose que du texte se modifie dans Notion.
 - Supprimer une note la met à la corbeille de Notion.
 - Sur l'écran Ranger, sans lien, le bouton devient « Garder comme note » : rien n'est refusé. Un texte partagé sans lien arrive dans la note.
+
+## Module Petit Robert
+
+Fiches à retrouver et à réviser : mots, méthodes, astuces, poèmes et références littéraires (`FICHES_ID`), citations (`CITATIONS_ID`), astuces et subtilités (`ASTUCES_ID`), speeches (`PITCHS_ID`). Le module tient dans `public/robert/`, `src/robert.js` et `test/robert.test.js`.
+
+- Les quatre bases doivent être ajoutées à la connexion Notion « La Gare ». Une base absente est signalée à l'écran, les autres s'affichent.
+- Le niveau de révision est gardé dans « Niveau » pour les fiches, et dans « Révision » pour les trois autres bases (« Niveau » a un autre sens dans les pitchs).
+- Une nouvelle citation est marquée « À vérifier », un nouveau speech « Brouillon ». Les pitchs archivés ne s'affichent pas.
+- Une fiche se corrige dans Notion. Aucune fiche n'est supprimée par La Gare.
+- Aucun contenu de fiche dans ce dépôt.
 
 ## Miniatures
 

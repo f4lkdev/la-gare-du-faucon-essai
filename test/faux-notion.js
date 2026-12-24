@@ -1,13 +1,17 @@
-// Petit Notion en mémoire pour le carnet, la Shopping list et les notes rapides : bases, pages, photos et liens courts. Utilisé par les tests et par l'essai local.
+// Petit Notion en mémoire pour le carnet, la Shopping list, les notes rapides et le Petit Robert : bases, pages, photos et liens courts. Utilisé par les tests et par l'essai local.
 const colonnes = {
   trajets: { Trajet: "title", Statut: "select", Dates: "date", Usage: "select", "Moyen de transport": "select", "Énergie": "select", Motif: "select", "Itinéraire": "url", "Lieu de départ": "rich_text", "Lieu d'arrivée": "rich_text", "Km prévus": "number", "Durée prévue (min)": "number", "Péages prévus (€)": "number", "Véhicule": "rich_text", Station: "rich_text", "Km départ": "number", "Km retour": "number", "Batterie départ (%)": "number", "Batterie retour (%)": "number", "Jours facturés": "number", "Péages (€)": "number", "Coût recharges (€)": "number", "Coût évité (€)": "number", "Sans cette voiture": "select", "Note /5": "number", Recharges: "rich_text", "Remarques / incidents": "rich_text", "Piste d'amélioration": "rich_text", "Accès au véhicule (min)": "number", "Retour après dépôt (min)": "number", "Accès par": "select", "Trajet direct (min)": "number", "Rendez-vous": "url", "Km tracé": "number", Captures: "files", "Tracé": "files" },
   notes: { Note: "title", Type: "select", Date: "date", Texte: "rich_text", Trajet: "relation", "Compteur (km)": "number", "Batterie (%)": "number", Lieu: "rich_text", Lien: "url", Photos: "files", Miniatures: "files", Technique: "rich_text", Identifiant: "rich_text" },
   achats: { Article: "title", Lien: "url", "Besoin / compatibilité": "rich_text", "Prix cible (€)": "number", "Meilleur prix vu (€)": "number", "Moment d'achat": "select", Statut: "select", "Dernière vérif": "date", "Où": "rich_text", "Prix vus": "rich_text", "Critères": "rich_text", Comparaison: "rich_text", "Type de produit": "rich_text", "Référence": "rich_text", Notes: "rich_text" },
   rapides: { Note: "title", Statut: "status", "Destination proposée": "rich_text" },
+  fiches: { Fiche: "title", Genre: "select", Texte: "rich_text", "À retenir": "rich_text", Auteur: "rich_text", Source: "rich_text", "Thème": "select", "Sous-thème": "select", Occasion: "multi_select", "Mots-clés": "rich_text", Niveau: "select", "Révisée le": "date", "Ajoutée le": "date" },
+  citations: { Citation: "title", Auteur: "rich_text", Attribution: "select", "Pourquoi je la garde": "rich_text", Source: "url", "Thème": "multi_select", "Moment de l'année": "select", "Révision": "select" },
+  astuces: { Astuce: "title", Domaine: "select", "En bref": "rich_text", "Piège à éviter": "rich_text", Source: "url", Statut: "select", "Révision": "select" },
+  pitchs: { Titre: "title", Type: "select", "Version courte (mobile)": "rich_text", "Développement (grand écran)": "rich_text", "Mots-clés": "rich_text", "Contexte d'usage": "multi_select", Univers: "multi_select", Niveau: "select", Statut: "status", "Source principale": "url", "Révision": "select" },
 };
-const vide = { title: [], rich_text: [], files: [], relation: [] };
+const vide = { title: [], rich_text: [], files: [], relation: [], multi_select: [] };
 export const idFaux = (n) => String(n).padStart(8, "0") + "-0000-4000-8000-000000000000";
-export const BASES = { trajets: idFaux(901), notes: idFaux(902), achats: idFaux(903), rapides: idFaux(904) };
+export const BASES = { trajets: idFaux(901), notes: idFaux(902), achats: idFaux(903), rapides: idFaux(904), fiches: idFaux(905), citations: idFaux(906), astuces: idFaux(907), pitchs: idFaux(908) };
 
 export function creerFauxNotion() {
   const pages = [], depots = new Map(), appels = [], liens = new Map();

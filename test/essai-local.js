@@ -25,6 +25,14 @@ for (const [nom, moment, prix, cible, besoin, criteres, comparaison] of [["Casqu
   await carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES.achats }, properties: { Article: { title: [{ text: { content: nom } }] }, "Moment d'achat": { select: { name: moment } }, Statut: { select: { name: "À étudier" } }, "Besoin / compatibilité": mot(besoin), "Critères": mot(criteres), Comparaison: mot(comparaison), "Prix cible (€)": { number: cible || null }, "Meilleur prix vu (€)": { number: prix || null }, "Dernière vérif": { date: prix ? { start: "2026-11-27" } : null } } }) });
 for (const [texte, statut, destination] of [["Idée : une étagère au-dessus du bureau", "À classer"], ["Fiche sur le mot « chafouin »", "Proposition faite", "Petit Robert"], ["Note déjà rangée", "Classée"]])
   await carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES.rapides }, properties: { Note: { title: [{ text: { content: texte } }] }, Statut: { status: { name: statut } }, "Destination proposée": mot(destination) } }) });
+const un = (name) => ({ select: name ? { name } : null }), titre = (x) => ({ title: [{ text: { content: x } }] });
+const ajouterFiche = (base, properties, corps) => carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES[base] }, properties, children: corps ? [{ type: "paragraph", paragraph: mot(corps) }] : [] }) });
+for (const [nom, texte, genre, theme, sous, niveau] of [["Prototype", "Première version qui fonctionne en partie, pour tester l'idée.", "Mot", "Numérique et informatique", "Fabrication", "Je sais"], ["Webhook", "Adresse qui déclenche une action quand on l'appelle.", "Mot", "Numérique et informatique", "Fabrication", "À revoir"], ["Aire", "Nid naturel des rapaces.", "Mot", "Nature", "", ""], ["Analyste sécurité", "Cherche les failles et définit les protections.", "Mot", "Numérique et informatique", "Métiers", "Presque"], ["Cadrer un projet", "1. Trouver un problème.\n2. Valider la demande.\n3. Prototyper.", "Méthode", "Projets et présentation", "Méthode", ""], ["Un poème d'essai", "Premier vers d'essai\nDeuxième vers d'essai", "Poème", "", "", ""]])
+  await ajouterFiche("fiches", { Fiche: titre(nom), Texte: mot(texte), Genre: un(genre), "Thème": un(theme), "Sous-thème": un(sous), Niveau: un(niveau), "À retenir": mot(nom === "Aire" ? "À ne pas confondre avec « air »." : "") });
+await ajouterFiche("citations", { Citation: titre("Une citation d'essai, assez longue pour vérifier qu'elle passe bien à la ligne sur un petit écran."), Auteur: mot("Autrice d'essai"), Attribution: un("À vérifier") });
+await ajouterFiche("astuces", { Astuce: titre("Raccourci d'essai"), "En bref": mot("Deux touches suffisent."), "Piège à éviter": mot("Ne marche pas partout."), Domaine: un("Windows"), Source: { url: "https://exemple.fr/aide" }, Statut: un("Vérifié") });
+for (const [nom, court, plus, cles, long] of [["Me présenter en 30 secondes", "Je relie les gens, les outils et les idées.", "Un exemple concret, puis une question.", "parcours, exemple, question", "Version longue d'essai, écrite dans la page."], ["Pourquoi cette idée", "Un problème vu sur le terrain.", "", "terrain, besoin"]])
+  await ajouterFiche("pitchs", { Titre: titre(nom), "Version courte (mobile)": mot(court), "Développement (grand écran)": mot(plus), "Mots-clés": mot(cles), "Contexte d'usage": { multi_select: [{ name: "Entretien" }, { name: "Présentation" }] }, Univers: { multi_select: [{ name: "Portfolio" }] }, Statut: { status: { name: "Validé" } } }, long);
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
 globalThis.fetch = async (url, o = {}) => {
   const rendu = await carnet.repondre(url, o);
@@ -66,11 +74,11 @@ const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "t
 // Comme Cloudflare : la règle du carnet remplace celle de La Gare pour la politique de contenu.
 const [entetes, entetesCarnet] = readFileSync(new URL("_headers", racine), "utf8").split("/carnet/*").map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
 const ASSETS = { async fetch(r) {
-  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|notes)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
-  if (!/^((carnet|achats|notes)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|notes|robert)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
+  if (!/^((carnet|achats|notes|robert)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
   try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
-const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, NOTES_ID: BASES.rapides, ASSETS };
+const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, NOTES_ID: BASES.rapides, FICHES_ID: BASES.fiches, CITATIONS_ID: BASES.citations, ASTUCES_ID: BASES.astuces, PITCHS_ID: BASES.pitchs, ASSETS };
 createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
   const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);
