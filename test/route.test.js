@@ -31,6 +31,7 @@ test("l'heure de départ compte toutes les étapes et la marge", async () => {
   assert.deepEqual(r.options.map((o) => [o.mode, o.total, (rdv - Date.parse(o.partir)) / 6e4, o.presse, o.retard]), [["scooter", 25, 35, false, 0], ["autopartage", 65, 75, false, 0]]);
   assert.deepEqual(r.conseil, { mode: "scooter", gain: 40, egal: false });
   assert.equal(vus.find((t) => t.mode === "voiture").arriver, rdv - 20 * 6e4); // garer + marge
+  assert.equal(vus.find((t) => t.mode === "pied").arriver, rdv - 60 * 6e4); // à la borne : garer + marge + route + prise
 });
 
 test("un départ trop tardif est annoncé, avec le retard réel", () => {
@@ -79,6 +80,28 @@ test("un scooter sans itinéraire ne cache pas l'autopartage", async () => {
     assert.equal(r.options[0].erreur, "Aucun itinéraire trouvé."); assert.ok(r.options[1].total);
     assert.equal((await poster("route/calcul", { de: ICI, vers: LA })).statut, 422);
   });
+});
+
+test("un retour sans itinéraire laisse voir l'aller, sans conseil", async () => {
+  faux.panne = (u) => u.pathname.includes(`${BORNE.lat},${BORNE.lon}:${MAISON.lat}`) && { statut: 400, code: "NO_ROUTE_FOUND" };
+  await muet(async () => {
+    const r = await poster("route/calcul", { de: ICI, vers: LA, borne: BORNE, retour: MAISON });
+    assert.ok(r.options[0].retour); assert.ok(r.options[1].total); assert.equal(r.options[1].retourErreur, "Aucun itinéraire trouvé.");
+    assert.equal(r.conseil, null);
+  });
+});
+
+test("la limite par seconde de TomTom est absorbée par une seule relance", async () => {
+  let n = 0; faux.panne = () => ++n === 1 && { statut: 429, code: "" };
+  assert.equal((await poster("route/calcul", { de: ICI, vers: LA })).statut, 200); assert.equal(n, 2);
+  faux.panne = () => { n++; return { statut: 429, code: "" }; }; n = 0;
+  await muet(async () => assert.equal((await poster("route/calcul", { de: ICI, vers: LA })).statut, 503)); assert.equal(n, 2);
+});
+
+test("une réponse illisible pour le scooter ne cache pas l'autopartage", async () => {
+  const vrai = faux.repondre; faux.repondre = async (u) => (u.includes("travelMode=motorcycle") ? new Response("<html>") : vrai(u));
+  const r = await poster("route/calcul", { de: ICI, vers: LA, borne: BORNE });
+  assert.match(r.options[0].erreur, /de travers/); assert.ok(r.options[1].total);
 });
 
 test("la recherche de lieu accepte une adresse ou des coordonnées", async () => {

@@ -6,11 +6,15 @@ const API = "https://api.tomtom.com", MODES = { voiture: "car", scooter: "motorc
 
 export function creerTomTom({ Refus }) {
   // L'adresse appelée contient la clé et des lieux personnels : elle n'est jamais écrite dans le journal.
-  async function appeler(env, chemin, champs) {
+  async function appeler(env, chemin, champs, relance = true) {
     let r;
     try { r = await fetch(API + chemin + "?" + new URLSearchParams({ ...champs, key: env.CLE_TOMTOM }), { signal: AbortSignal.timeout(12000) }); }
     catch { throw new Refus(504, "Le service d'itinéraire ne répond pas. Réessaie dans un instant."); }
-    if (r.ok) return r.json();
+    if (r.ok) try { return await r.json(); } catch { throw new Refus(502, "Le service d'itinéraire a répondu de travers. Réessaie dans un instant."); }
+    if (r.status === 429 && relance) { // limite par seconde, 5 par défaut chez TomTom
+      await new Promise((ok) => setTimeout(ok, 1100));
+      return appeler(env, chemin, champs, false);
+    }
     const code = (await r.json().catch(() => ({}))).detailedError?.code || "";
     console.error("TomTom", r.status, code);
     if (r.status === 401 || r.status === 403) throw new Refus(502, "La clé TomTom est refusée, ou le quota gratuit est atteint.");

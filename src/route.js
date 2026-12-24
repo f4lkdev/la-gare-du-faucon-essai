@@ -25,25 +25,35 @@ export function creerRoute({ fournisseur, Refus }) {
     if (corps.rdv != null) { rdv = Date.parse(corps.rdv); if (typeof corps.rdv !== "string" || Number.isNaN(rdv)) throw new Refus(400, "Heure du rendez-vous illisible."); }
     if (rdv !== null && rdv < maintenant) throw new Refus(400, "L'heure du rendez-vous est déjà passée.");
 
-    const aller = (quoi, mode, a, b, heure = {}) => (distance(a, b) < 50 ? { quoi, mode, minutes: 0, km: 0 } : fournisseur.trajet(env, { de: a, vers: b, mode, ...heure }).then((t) => ({ quoi, mode, ...t })));
+    const aller = async (quoi, mode, a, b, heure = {}) => (distance(a, b) < 50 ? { quoi, mode, minutes: 0, km: 0 } : { quoi, mode, ...(await fournisseur.trajet(env, { de: a, vers: b, mode, ...heure })) });
     const fixe = (quoi, minutes) => ({ quoi, minutes });
     const avant = (minutes) => (rdv === null ? {} : { arriver: rdv - (r.marge + minutes) * MINUTE });
-    // L'heure du retour n'est pas connue : une heure sur place, à défaut de mieux.
-    const apres = { partir: (rdv ?? maintenant) + 60 * MINUTE };
-    const rendre = () => (maison && borne ? [aller("Retour à la borne", "voiture", vers, borne, apres), fixe("Rendre la voiture", r.rendre), aller("Rentrer", acces, borne, maison, apres)] : null);
 
-    const choix = voiture
-      ? [["autopartage", [aller("Rejoindre la voiture", "pied", de, voiture), aller("Route", "voiture", voiture, vers, avant(r.garer)), fixe("Se garer", r.garer)], rendre()]]
-      : [
-        ["scooter", [aller("Route", "scooter", de, vers, avant(r.garerScooter)), fixe("Se garer", r.garerScooter)], maison && [aller("Rentrer", "scooter", vers, maison, apres)]],
-        ...(borne ? [["autopartage", [aller("Aller à la borne", acces, de, borne), fixe("Prendre la voiture", r.prise), aller("Route", "voiture", borne, vers, avant(r.garer)), fixe("Se garer", r.garer)], rendre()]] : []),
-      ];
-    // Une option qui échoue ne cache pas l'autre.
-    const options = await Promise.all(choix.map(async ([mode, etapes, retour]) => {
-      try {
-        const [e, b] = await Promise.all([Promise.all(etapes), retour && Promise.all(retour)]);
-        return assembler({ mode, etapes: e, retour: b, rdv, marge: r.marge, maintenant });
-      } catch (x) { if (x instanceof Refus) return { mode, erreur: x.message, statut: x.statut }; throw x; }
+    // Les trajets d'une option se suivent : chacun part ou arrive à l'heure donnée par le précédent.
+    async function enScooter() {
+      return [await aller("Route", "scooter", de, vers, avant(r.garerScooter)), fixe("Se garer", r.garerScooter)];
+    }
+    async function enVoiture() {
+      const route = await aller("Route", "voiture", voiture || borne, vers, avant(r.garer)), garer = fixe("Se garer", r.garer);
+      if (voiture) return [await aller("Rejoindre la voiture", "pied", de, voiture, avant(r.garer + route.minutes)), route, garer];
+      return [await aller("Aller à la borne", acces, de, borne, avant(r.garer + route.minutes + r.prise)), fixe("Prendre la voiture", r.prise), route, garer];
+    }
+    async function rentrer(mode, partir) {
+      if (mode === "scooter") return [await aller("Rentrer", "scooter", vers, maison, { partir })];
+      const route = await aller("Retour à la borne", "voiture", vers, borne, { partir });
+      return [route, fixe("Rendre la voiture", r.rendre), await aller("Rentrer", acces, borne, maison, { partir: partir + (route.minutes + r.rendre) * MINUTE })];
+    }
+
+    // Une option qui échoue ne cache pas l'autre, et un retour qui échoue ne cache pas l'aller.
+    const essayer = async (f) => { try { return await f(); } catch (x) { if (x instanceof Refus) return { erreur: x.message, statut: x.statut }; throw x; } };
+    const options = await Promise.all([!voiture && "scooter", (voiture || borne) && "autopartage"].filter(Boolean).map(async (mode) => {
+      const etapes = await essayer(mode === "scooter" ? enScooter : enVoiture);
+      if (etapes.erreur) return { mode, ...etapes };
+      const o = assembler({ mode, etapes, rdv, marge: r.marge, maintenant });
+      if (!maison || (mode === "autopartage" && !borne)) return o;
+      // L'heure du retour n'est pas connue : une heure sur place, à défaut de mieux.
+      const retour = await essayer(() => rentrer(mode, Math.max(rdv ?? 0, Date.parse(o.arriver)) + 60 * MINUTE));
+      return retour.erreur ? { ...o, retourErreur: retour.erreur } : assembler({ mode, etapes, retour, rdv, marge: r.marge, maintenant });
     }));
     if (options.every((o) => o.erreur)) throw new Refus(options[0].statut, options[0].erreur);
     return { options: options.map(({ statut, ...o }) => o), conseil: conseiller(options) };

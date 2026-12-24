@@ -25,10 +25,10 @@ export function assembler({ mode, etapes, retour = null, rdv = null, marge, main
   };
 }
 
-// La plus rapide, retour compris s'il est demandé. À moins de 5 minutes près, les deux se valent.
+// La plus rapide, retour compris s'il est demandé. Pas de conseil si un retour manque. À moins de 5 minutes près, les deux se valent.
 export function conseiller(options) {
   const bonnes = options.filter((o) => !o.erreur);
-  if (bonnes.length < 2) return null;
+  if (bonnes.length < 2 || bonnes.some((o) => o.retourErreur)) return null;
   const duree = (o) => o.total + (o.retour?.total || 0), [a, b] = [...bonnes].sort((x, y) => duree(x) - duree(y));
   return { mode: a.mode, gain: duree(b) - duree(a), egal: duree(b) - duree(a) < 5 };
 }

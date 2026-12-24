@@ -63,19 +63,20 @@ $("gareeFin").addEventListener("click", () => { retenir({ garee: null }); perime
 
 let numero = 0, dernier = null; // dernier : départ et lieux déjà trouvés, pour changer de destination sans tout relire
 function perimer() { numero++; dernier = null; $("resultat").hidden = true; $("calculer").disabled = false; }
-$("form").addEventListener("input", perimer);
+$("form").addEventListener("input", () => { perimer(); dire("etat", ""); });
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const vers = $("vers").value.trim(), de = $("de").value.trim();
   if (!vers) { dire("etat", "Écris où tu vas.", false); $("vers").focus(); return; }
+  if ($("rdv").validity.badInput) { dire("etat", "Complète la date et l'heure du rendez-vous, ou efface-les.", false); $("rdv").focus(); return; }
   perimer(); const n = numero;
   $("calculer").disabled = true; dire("etat", de ? "Recherche des adresses…" : "Lecture de ta position…");
   try {
     const depart = de ? (await trouver(de))[0] : await maPosition();
     const lieux = await trouver(vers, depart);
     if (n !== numero) return;
-    dernier = { depart, lieux, precision: de ? 0 : depart.precision, nomDepart: de ? nomLieu(depart) : "" };
+    dernier = { depart, lu: Date.now(), lieux, precision: de ? 0 : depart.precision, nomDepart: de ? nomLieu(depart) : "" };
     $("lieux").replaceChildren(...lieux.map((l, i) => new Option(nomLieu(l), i)));
     await calculer(0);
   } catch (x) { if (n === numero) { dire("etat", x.message, false); $("calculer").disabled = false; } }
@@ -83,9 +84,16 @@ $("form").addEventListener("submit", async (e) => {
 $("lieux").addEventListener("change", () => calculer(Number($("lieux").value)));
 
 async function calculer(i) {
-  const n = ++numero, { depart, lieux, precision, nomDepart } = dernier, vers = lieux[i];
+  const n = ++numero, d = dernier, vers = d.lieux[i];
   $("calculer").disabled = true; $("options").replaceChildren(); $("conseil").textContent = ""; dire("etat", "Calcul des trajets…");
+  $("resultat").hidden = false; // la liste des lieux reste utilisable si ce calcul échoue
   try {
+    if (!d.nomDepart && Date.now() - d.lu > 120000) { // il a pu bouger depuis
+      const p = await maPosition();
+      if (n !== numero) return;
+      Object.assign(d, { depart: p, precision: p.precision, lu: Date.now() });
+    }
+    const { depart, precision, nomDepart } = d;
     const avecRetour = $("retour").checked;
     if (avecRetour && !memoire.maison) { $("reglages").open = true; throw new Error("Pour compter le retour, ajoute « Chez moi » dans les réglages."); }
     if (avecRetour && memoire.garee && !memoire.borne) { $("reglages").open = true; throw new Error("Pour compter le retour, ajoute ta borne dans les réglages."); }
@@ -95,9 +103,9 @@ async function calculer(i) {
     });
     if (n !== numero) return;
     montrer(r, vers);
-    const avis = [nomDepart && "Départ : " + nomDepart + ".", precision > 200 && `Ta position n'est connue qu'à ${precision} m près.`, !memoire.garee && !memoire.borne && "Ajoute ta borne dans les réglages pour comparer avec l'autopartage."];
+    const avis = ["Résultat prêt.", nomDepart && "Départ : " + nomDepart + ".", precision > 200 && `Ta position n'est connue qu'à ${precision} m près.`, !memoire.garee && !memoire.borne && "Ajoute ta borne dans les réglages pour comparer avec l'autopartage."];
     dire("etat", avis.filter(Boolean).join(" "));
-    $("resultat").hidden = false; $("resultat").scrollIntoView({ block: "start" });
+    $("resultat").scrollIntoView({ block: "start" });
   } catch (x) { if (n === numero) dire("etat", x.message, false); }
   finally { if (n === numero) $("calculer").disabled = false; }
 }
@@ -118,8 +126,9 @@ function montrer({ options, conseil }, vers) {
     if (o.erreur) { c.append(el("p", o.erreur, "doux")); return c; }
     c.append(el("p", rdv && !o.presse ? `Pars ${jour(o.partir) ? jour(o.partir) : "à "}${heure(o.partir)}` : `Arrivée vers ${heure(o.arriver)}`, "heure"));
     if (o.presse) c.append(el("p", o.retard ? `Même en partant maintenant, tu aurais ${duree(o.retard)} de retard.` : "Pars maintenant : ta marge est entamée.", "alerte"));
-    const l = el("ul"); l.append(...o.etapes.map(ligne), total(o.retour ? "Aller" : "Total", o.total));
+    const l = el("ul"); l.append(...o.etapes.map(ligne), total(o.retour || o.retourErreur ? "Aller" : "Total", o.total));
     if (o.retour) l.append(...o.retour.etapes.map(ligne), total("Retour, estimé", o.retour.total));
+    if (o.retourErreur) l.append(el("li", "Retour non calculé : " + o.retourErreur));
     const liens = el("div", "", "liens");
     if (o.mode === "scooter") liens.append(bouton("Guider avec Waze", lienWaze(vers, true)));
     else {
