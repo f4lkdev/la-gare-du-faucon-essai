@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Exigé par Cloudflare pour essayer une branche. Vide exprès : un essai ne reçoit ni les secrets ni les bases de La Gare.
+  "previews": {},
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
