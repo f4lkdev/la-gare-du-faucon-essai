@@ -50,7 +50,9 @@ function montant(valeur) {
   return n > 0 && n < 1e6 ? n : null;
 }
 function prixDe(produit) {
-  const prix = liste(produit.offers).flatMap((o) => (o?.offers && !o.lowPrice ? liste(o.offers) : [o])).flatMap((o) => {
+  const offres = liste(produit.offers).flatMap((o) => (o?.offers && !o.lowPrice ? liste(o.offers) : [o]));
+  const neuves = offres.filter((o) => !/used|refurbished|damaged/i.test(String(o?.itemCondition || ""))); // un prix d'occasion n'est pas celui du neuf
+  const prix = (neuves.length ? neuves : offres).flatMap((o) => {
     const detail = liste(o?.priceSpecification)[0], devise = o?.priceCurrency || detail?.priceCurrency;
     const n = devise && devise !== "EUR" ? null : montant(o?.price ?? o?.lowPrice ?? detail?.price);
     return n ? [n] : [];

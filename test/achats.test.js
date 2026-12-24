@@ -171,3 +171,14 @@ test("un prix noté par erreur s'enlève, et le meilleur prix est recalculé", a
   Object.assign(faux.pages[0].properties, { "Meilleur prix vu (€)": { number: 22 }, "Dernière vérif": { date: { start: "2026-11-27" } } });
   assert.equal((await modifier(id, { action: "retirer-prix", montant: 22 })).statut, 409);
 });
+
+test("retirer une erreur rend le vrai meilleur prix, même ancien ou sans date de vérification", async () => {
+  const { id } = await creer({});
+  Object.assign(faux.pages[0].properties, { "Meilleur prix vu (€)": { number: 22 } });
+  await modifier(id, { action: "prix", prix: "4" });
+  assert.equal((await modifier(id, { action: "retirer-prix", montant: 4 })).article.meilleur, 22);
+  poser("Prix vus", ["2026-01-01 | 100", "2026-01-02 | 50", ...Array(58).fill("2026-01-03 | 90")].join("\n")); faux.pages[0].properties["Meilleur prix vu (€)"] = { number: 50 };
+  for (const prix of ["95", "5"]) await modifier(id, { action: "prix", prix });
+  const { article } = await modifier(id, { action: "retirer-prix", montant: 5 });
+  assert.equal(article.meilleur, 50); assert.equal(article.prix[0].montant, 100); assert.equal(article.prix.length, 59);
+});

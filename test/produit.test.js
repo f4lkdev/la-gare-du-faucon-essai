@@ -26,6 +26,11 @@ test("@graph, variantes, fourchette de prix et autre devise", () => {
   assert.equal(lireProduit(ld({ "@type": "Product", name: "A", offers: { price: 30, priceCurrency: "USD" } }), LIEN).prix, null);
 });
 
+test("le prix du neuf passe avant celui de l'occasion", () => {
+  const o = (price, itemCondition) => ({ price, priceCurrency: "EUR", itemCondition: "https://schema.org/" + itemCondition }), prix = (...offers) => lireProduit(ld({ "@type": "Product", name: "A", offers }), LIEN).prix;
+  assert.equal(prix(o(12, "UsedCondition"), o(20, "NewCondition")), 20); assert.equal(prix(o(12, "RefurbishedCondition")), 12);
+});
+
 test("sans schema.org : Open Graph, puis l'adresse ; un bloc cassé ne gêne pas", () => {
   const og = lireProduit(ld("{cassé") + `<meta property="og:title" content="Lampe d&eacute;co | Magasin"><meta content='19,90' property='product:price:amount'>`, LIEN);
   assert.equal(og.nom, "Lampe déco"); assert.equal(og.prix, 19.9);

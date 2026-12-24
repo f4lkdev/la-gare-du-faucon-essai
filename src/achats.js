@@ -14,7 +14,7 @@ export function creerAchats({ notion, Refus }) {
     if (absente) throw new Refus(502, `La base Achats est incomplète : la colonne « ${absente} » manque ou a changé de nom.`);
     const texte = (c) => texteBrut(p[c].rich_text).trim();
     const vus = lirePrixVus(texte("Prix vus")), comparaison = lireComparaison(texte("Comparaison"));
-    const meilleur = p["Meilleur prix vu (€)"].number, date = p["Dernière vérif"].date?.start?.slice(0, 10);
+    const meilleur = p["Meilleur prix vu (€)"].number, date = (p["Dernière vérif"].date?.start || page.created_time || "").slice(0, 10);
     // Un prix noté avant La Gare n'est que dans « Meilleur prix vu » : il ouvre l'historique.
     if (!vus.prix.length && !vus.illisible && meilleur && date) vus.prix.push({ date, montant: meilleur, ou: nettoyerNom(texte("Où")) });
     const lien = p.Lien.url || "";
@@ -56,6 +56,13 @@ export function creerAchats({ notion, Refus }) {
     "Prix vus": { rich_text: enMorceaux(ecrirePrixVus(prix)) }, "Dernière vérif": { date: { start: prix.at(-1).date } },
     "Meilleur prix vu (€)": { number: Math.min(...prix.map((p) => p.montant), ancien || Infinity) },
   });
+
+  // Au maximum, le deuxième prix s'efface : le premier, d'avant les soldes, et le meilleur restent toujours.
+  function faireDeLaPlace(prix) {
+    if (prix.length < MAX.prix) return;
+    const bas = Math.min(...prix.map((p) => p.montant));
+    prix.splice(prix.findIndex((p) => p.montant === bas) === 1 ? 2 : 1, 1);
+  }
 
   async function lister(env) {
     const articles = [];
@@ -104,7 +111,7 @@ export function creerAchats({ notion, Refus }) {
       case "prix": {
         lisible("Prix vus");
         const montant = verifierPrix(corps.prix), date = aujourdhui(), ou = nettoyerNom(verifierTexte(corps.ou, 60, "Magasin"));
-        if (a.prix.length >= MAX.prix) a.prix.splice(1, 1); // le premier prix, d'avant les soldes, reste
+        faireDeLaPlace(a.prix);
         properties = colonnePrix([...a.prix, { date, montant, ou }], a.meilleur);
         break;
       }
@@ -116,7 +123,7 @@ export function creerAchats({ notion, Refus }) {
         const infos = colonnesInfos(!a.type && lu.type, !a.reference && lu.reference);
         const nouveau = lu.prix && !(dernier?.date === date && dernier.montant === lu.prix);
         if (!lu.prix && !Object.keys(infos).length) throw new Refus(422, "Ce magasin ne se laisse pas lire. Note le prix à la main.");
-        if (nouveau && a.prix.length >= MAX.prix) a.prix.splice(1, 1);
+        if (nouveau) faireDeLaPlace(a.prix);
         properties = { ...infos, ...(nouveau && colonnePrix([...a.prix, { date, montant: lu.prix, ou: magasin(a.lien) }], a.meilleur)) };
         lecture = { prixLu: lu.prix };
         if (!Object.keys(properties).length) return { article: a, ...lecture };
