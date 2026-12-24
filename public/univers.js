@@ -33,7 +33,19 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     return ligne;
   }
   const univers = () => liste.find((u) => u.id === actif);
-  const aller = (nouveau) => { mode = nouveau; aSupprimer = null; dire("aide", ""); dessiner(); };
+  const enGestion = () => mode === "liste" || mode === "modif";
+  let actifAvant = null; // univers ouvert avant d'entrer dans Organiser
+  function aller(nouveau) {
+    const avant = enGestion();
+    if (!avant) actifAvant = actif;
+    mode = nouveau; aSupprimer = null;
+    if (avant && !enGestion()) actif = lire(actifAvant) ? actifAvant : null; // organiser un univers ne le sélectionne pas
+    dire("aide", ""); dessiner();
+    if (avant || enGestion()) scrollTo(0, 0);
+  }
+  // Organiser est un écran à part : le bouton Retour du téléphone fonctionne aussi.
+  const ouvrir = (nouveau) => { history.pushState({ gare: nouveau }, ""); aller(nouveau); };
+  addEventListener("popstate", (e) => { const cible = e.state?.gare || "choix"; if (enGestion() || cible !== "choix") aller(cible); });
 
   function basculer(u, branche, oui) {
     const s = choisis.get(u.id) || new Set();
@@ -134,7 +146,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
 
   function dessinerBarre() {
     const barre = $("barre"), position = barre.scrollLeft;
-    barre.textContent = ""; barre.hidden = mode === "liste" || mode === "modif";
+    barre.textContent = ""; barre.hidden = enGestion();
     for (const u of liste) {
       const n = choisis.get(u.id)?.size || 0;
       const b = bouton(barre, "", () => {
@@ -207,7 +219,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
         });
         if (i > 0) bouton(rang, "↑", () => deplacer(-1), { nom: "Monter " + u.nom });
         if (i < liste.length - 1) bouton(rang, "↓", () => deplacer(1), { nom: "Descendre " + u.nom });
-        bouton(rang, "✏️", () => { actif = u.id; aller("modif"); }, { nom: "Modifier " + u.nom });
+        bouton(rang, "✏️", () => { actif = u.id; ouvrir("modif"); }, { nom: "Modifier " + u.nom });
         bouton(rang, "🗑️", () => { aSupprimer = u.id; dessiner(); }, { nom: "Supprimer " + u.nom });
       });
     },
@@ -242,13 +254,14 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
           retenir(`retrait de « ${b} »`, async () => remplacer((await envoyer("ajouter-branche", { id: u.id, nom: b, position })).univers));
         }, "Sous-branche retirée. Tes fiches restent."), { classe: "petit", nom: "Retirer " + b });
       }
-      bouton(p, "Retour à la liste", () => aller("liste"));
     },
   };
 
   function dessiner() {
-    const gestion = mode === "liste" || mode === "modif";
-    $("organiser").textContent = gestion ? "Terminé" : "Organiser"; $("organiser").disabled = occupe;
+    const gestion = enGestion();
+    $("formSource").classList.toggle("gestion", gestion);
+    $("titreUnivers").textContent = !gestion ? "Univers" : mode === "liste" ? "Organiser les univers" : "Modifier l'univers";
+    $("organiser").textContent = gestion ? "← Retour" : "Organiser"; $("organiser").disabled = occupe;
     $("annuler").hidden = !pile.length; $("annuler").disabled = occupe;
     $("annuler").textContent = pile.length ? "↶ Annuler : " + pile.at(-1).texte : "";
     dessinerBarre();
@@ -257,7 +270,7 @@ export function creerUnivers({ $, api, dire, gererErreur }) {
     dire("selection", "Sélection : " + (resume.join(" · ") || "aucune, la vidéo ira dans Sources sans classement."));
   }
   $("annuler").addEventListener("click", annuler);
-  $("organiser").addEventListener("click", () => aller(mode === "liste" || mode === "modif" ? "choix" : "liste"));
+  $("organiser").addEventListener("click", () => (enGestion() ? history.back() : ouvrir("liste")));
 
   return {
     charger(nouvelle) {
