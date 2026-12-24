@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import worker from "../src/worker.js";
 import { hoteItineraire, lireItineraire, lireLien, lireTexte } from "../public/carnet/itineraire.js";
+import { analyser, dessiner, kmVehicule, lireGpx, verifierTrace } from "../public/carnet/trace.js";
 import { creerFauxNotion } from "./faux-notion.js";
 
 const CODE = "un-code-de-test-assez-long-0123", BASE = "https://la-gare.test";
@@ -166,4 +167,64 @@ test("le code du module ne contient ni adresse de base, ni clé, ni adresse mail
     const s = readFileSync(new URL(n, import.meta.url), "utf8");
     assert.doesNotMatch(s, /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b[0-9a-f]{32}\b|ntn_|secret_|[\w.]+@[\w-]+\.(com|fr)/, n);
   }
+});
+
+// Un point toutes les 5 secondes, vers le nord, avec un léger tremblement. etapes : [km/h, secondes].
+function gpx(etapes, { debut = Date.UTC(2027, 0, 10, 9), heures = true, tremble = 2 } = {}) {
+  let la = 48.8, t = 0, n = 0; const p = [];
+  for (const [vitesse, duree] of etapes) for (let s = 0; s < duree; s += 5) {
+    p.push(`<trkpt lat="${(la + (tremble * Math.sin(n * 2.4)) / 111195).toFixed(7)}" lon="${(2.4 + (tremble * Math.cos(n * 1.7)) / 73000).toFixed(7)}">${heures ? `<time>${new Date(debut + t * 1000).toISOString()}</time>` : ""}</trkpt>`);
+    la += (vitesse / 3.6) * 5 / 111195; t += 5; n++;
+  }
+  return `<?xml version="1.0"?><gpx version="1.1"><trk><trkseg>${p.join("")}</trkseg></trk></gpx>`;
+}
+const proche = (a, b, ecart) => assert.ok(Math.abs(a - b) <= ecart, `${a} au lieu de ${b}`);
+
+test("tracé : la marche et la visite sont mises de côté, pas les feux rouges", () => {
+  const t = analyser(lireGpx(gpx([[5, 180], [40, 900], [0, 90], [40, 900], [4, 2400], [0, 1200], [50, 1200], [5, 120]])));
+  assert.deepEqual(t.parties.map((p) => p.pied), [true, false, true, false, true]);
+  proche(kmVehicule(t), 20 + 16.7, 0.8);
+  t.parties[2].pied = false; // corrigé à la main
+  assert.ok(kmVehicule(t) > 39);
+});
+
+test("tracé : trajet sans arrêt, tout à pied, et pause de l'enregistrement", () => {
+  assert.deepEqual(analyser(lireGpx(gpx([[60, 600]]))).parties.map((p) => p.pied), [false]);
+  const marche = analyser(lireGpx(gpx([[5, 1800]])));
+  assert.deepEqual([marche.parties.length, kmVehicule(marche)], [1, 0]);
+  const a = lireGpx(gpx([[60, 600]])), b = lireGpx(gpx([[60, 600]], { debut: Date.UTC(2027, 0, 10, 12) }));
+  const deux = analyser([...a, ...b]);
+  proche(kmVehicule(deux), 20, 0.6); // le retour au point de départ, pendant la pause, n'est pas compté
+  assert.equal(deux.parties.flatMap((p) => p.lignes).length, 2);
+});
+
+test("tracé : fichiers refusés et points aberrants", () => {
+  assert.throws(() => lireGpx("<kml></kml>"), /GPX/);
+  assert.throws(() => lireGpx("<gpx></gpx>"), /vide/);
+  assert.throws(() => lireGpx(gpx([[50, 60]], { heures: false })), /heures/);
+  const saut = gpx([[50, 600]]).replace(/(<trkpt lat=")48\.8\d+(" lon="[^"]+"><time>2027-01-10T09:05:00)/, "$149.9$2");
+  assert.match(saut, /lat="49\.9"/);
+  proche(kmVehicule(analyser(lireGpx(saut))), 8.3, 0.4);
+});
+
+test("tracé : un long trajet reste léger et se dessine dans son cadre", () => {
+  const t = analyser(lireGpx(gpx([[100, 5 * 3600]], { tremble: 4 })));
+  assert.ok(verifierTrace(t)); assert.ok(JSON.stringify(t).length < 200000);
+  for (const v of dessiner(t).chemins[0].d.match(/[\d.-]+/g).map(Number)) assert.ok(v >= 0 && v <= 320);
+});
+
+test("tracé : rangé dans le trajet, relu, corrigé, et refusé s'il est illisible", async () => {
+  const { id } = await lire(await appeler("/api/carnet/trajets", { proprietes: { Trajet: "Balade" } }));
+  const trace = analyser(lireGpx(gpx([[40, 900], [4, 1200], [40, 900]])));
+  const r = await lire(await appeler("/api/carnet/trace", { trajet: id, trace }));
+  assert.equal(r.statut, 200); proche(r.km, 20, 0.6);
+  let [t] = (await lire(await appeler("/api/carnet/trajets"))).trajets;
+  assert.equal(t.trace, true); assert.equal(t["Km tracé"], r.km); assert.equal(t["Km retour"], null);
+  assert.deepEqual((await lire(await appeler("/api/carnet/trace?trajet=" + id))).trace, trace);
+  trace.parties[1].pied = false;
+  assert.ok((await lire(await appeler("/api/carnet/trace", { trajet: id, trace }))).km > r.km);
+  for (const mauvais of [null, { v: 1, parties: [] }, { ...trace, parties: [{ ...trace.parties[0], lignes: [[["x", 2]]] }] }]) assert.equal((await appeler("/api/carnet/trace", { trajet: id, trace: mauvais })).status, 400);
+  const autre = await lire(await appeler("/api/carnet/trajets", { proprietes: { Trajet: "Sans tracé" } }));
+  assert.equal((await appeler("/api/carnet/trace?trajet=" + autre.id)).status, 404);
+  cookie = ""; assert.equal((await appeler("/api/carnet/trace?trajet=" + id)).status, 401);
 });

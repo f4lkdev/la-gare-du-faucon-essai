@@ -76,7 +76,7 @@
 
   <section id="v-traj" hidden>
     <div class="sum" id="sum"></div>
-    <div class="row" style="margin-bottom:14px"><button class="main btn" id="t-new">Prévoir un trajet</button><button id="t-load">Actualiser</button><a id="t-notion" hidden target="_blank" rel="noopener">Ouvrir dans Notion</a></div>
+    <div class="row" style="margin-bottom:14px"><button class="main btn" id="t-new">Prévoir un trajet</button><button id="t-trace">Ajouter un tracé GPS</button><input type="file" id="t-gpx" hidden><button id="t-load">Actualiser</button><a id="t-notion" hidden target="_blank" rel="noopener">Ouvrir dans Notion</a></div>
     <p class="mute" id="t-state" role="status">Lecture des trajets dans Notion…</p>
     <div id="trips"></div>
   </section>
@@ -132,6 +132,19 @@
     <div id="pg-l" style="display:grid;gap:8px"></div>
     <button type="button" id="pg-n">En faire une note</button>
     <a id="pg-src" hidden>Ranger plutôt dans Sources</a>
+  </div>
+</dialog>
+<dialog id="tc" aria-labelledby="tc-h">
+  <div class="bar"><h2 id="tc-h">Tracé GPS</h2><button type="button" id="tc-x">Fermer</button></div>
+  <div class="in">
+    <p id="tc-t"></p>
+    <svg id="tc-d" class="carte" viewBox="0 0 320 220" role="img" aria-label="Forme du trajet"></svg>
+    <p class="mute">Trait plein : en voiture. Pointillés : à pied ou à l’arrêt, pas compté. Le compteur de la voiture reste la référence.</p>
+    <details id="tc-c"><summary>Corriger ce qui est compté</summary><p class="mute">Coche les moments où tu étais en voiture.</p><div id="tc-p" class="pick"></div></details>
+    <label id="tc-l">Ranger avec le trajet<select id="tc-s"></select></label>
+    <label id="tc-n">Nom du nouveau trajet<input id="tc-i"></label>
+    <button type="button" class="main save" id="tc-go">Enregistrer le tracé</button>
+    <p class="mute">Ce tracé montre d’où tu pars. Il reste dans ton Notion et n’entre jamais dans le bilan.</p>
   </div>
 </dialog>
 <div id="msg" role="status" popover="manual"></div>
