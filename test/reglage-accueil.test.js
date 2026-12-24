@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { absents, ajouter, BLOCS, changerTaille, choisirFiche, DEPART, deplacer, lireReglage, prochainTrajet, retirer, trier } from "../public/reglage-accueil.js";
+import { absents, ajouter, BLOCS, changerTaille, choisirFiche, DEPART, deplacer, lireReglage, ordonner, prochainTrajet, retirer, trier } from "../public/reglage-accueil.js";
+import { viser } from "../public/glisser.js";
 import { aUnTrace } from "../public/icones.js";
 
 const ids = (l) => l.map((b) => b.id);
@@ -46,4 +47,22 @@ test("fiche à réviser : jamais la même deux fois de suite, d'abord ce qui n'e
   assert.equal(choisirFiche(l, "b").id, "a");
   assert.equal(choisirFiche([l[0]], "a").id, "a");
   assert.equal(choisirFiche([]), null);
+});
+test("ordre choisi au doigt : rien n'est perdu, un ordre abîmé est nettoyé", () => {
+  const l = lireReglage('[{"id":"notes"},{"id":"robert"},{"id":"univers","ordre":["u:b",3,"<b>","u:a"]}]');
+  assert.deepEqual(l[2].ordre, ["u:b", "u:a"]);
+  assert.deepEqual(ids(ordonner(l, ["univers", "disparu", "notes"])), ["univers", "notes", "robert"]);
+  assert.deepEqual(changerTaille(l, "notes", "widget")[2].ordre, ["u:b", "u:a"]);
+});
+test("glisser : le rang visé suit le doigt", () => {
+  // Trois icônes, puis un bloc large en dessous.
+  const b = [[0, 0, 80, 90], [90, 0, 80, 90], [180, 0, 80, 90], [0, 100, 350, 200]].map(([x, y, l, h]) => ({ x, y, l, h }));
+  assert.equal(viser(b, 0, 40, 40), -1); // toujours à sa place
+  assert.equal(viser(b, 0, 200, 40), 2);
+  assert.equal(viser(b, 2, 100, 40), 1);
+  assert.equal(viser(b, 2, 100, 40, 1), -1); // vient d'être échangé
+  assert.equal(viser(b, 0, 300, 40), 2); // vide en bout de ligne
+  assert.equal(viser(b, 2, 300, 40), -1);
+  assert.equal(viser(b, 0, 40, 400), 3); // sous le dernier bloc
+  assert.equal(viser(b, 3, 40, -20), 0); // au-dessus de tout
 });
