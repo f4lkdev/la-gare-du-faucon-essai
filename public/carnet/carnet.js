@@ -306,10 +306,11 @@ function renderTrips(){
     <p class="mute">${[t.start&&(day(t.start,{day:'numeric',month:'long',year:'numeric'})+(t.end&&day(t.end)!==day(t.start)?' au '+day(t.end,{day:'numeric',month:'long'}):'')),t.Usage==='Professionnel'&&'Professionnel',isAuto(t)?t['Énergie']:t['Moyen de transport'],t['Véhicule'],km(t)!=null&&km(t).toLocaleString('fr-FR')+' km'].filter(Boolean).map(esc).join(', ')||'Dates à préciser'}</p>
     ${plan(t)}
     ${P.length?`<div class="strip">${P.slice(0,12).map(p=>`<img loading="lazy" src="${blob(p.thumb||p.id)}" alt="">`).join('')}</div>`:''}
-    <div class="row">${ahead(t)?`<button class="main" data-a="go" data-i="${i}">Partir</button>`:t.Statut==='En cours'?`<button class="main" data-a="back" data-i="${i}">Rendre la voiture</button>`:''}<button data-a="note" data-i="${i}">Ajouter une note</button>${N.length?`<button data-a="see" data-i="${i}">Voir ${N.length>1?'les '+N.length+' notes':'la note'}</button>`:''}<button data-a="edit" data-i="${i}">Modifier</button></div></article>`}).join('');
+    <div class="row">${ahead(t)?`<button class="main" data-a="go" data-i="${i}">Partir</button>`:t.Statut==='En cours'?`<button class="main" data-a="back" data-i="${i}">Rendre la voiture</button>`:''}<button data-a="note" data-i="${i}">Ajouter une note</button>${N.length?`<button data-a="see" data-i="${i}">Voir ${N.length>1?'les '+N.length+' notes':'la note'}</button>`:''}${t.trace?`<button data-a="trace" data-i="${i}">Voir le tracé${t['Km tracé']!=null?' ('+fr(t['Km tracé'])+' km)':''}</button>`:''}<button data-a="edit" data-i="${i}">Modifier</button></div></article>`}).join('');
 }
 $('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=trips[+b.dataset.i];
   if(b.dataset.a==='edit')openTrip(t);
+  else if(b.dataset.a==='trace')PONT.traces.ouvrir(pid(t.url)).then(x=>showTrace(x,t)).catch(e=>say('Tracé pas ouvert : '+why(e)+'.'));
   else if(b.dataset.a==='see'){only={url:t.url,name:t.Trajet||'Sans nom'};filter='';$('q').value='';renderLib();go('bibliotheque')}
   else{if(b.dataset.a!=='note'){if(dirty()){say('Une note est déjà en cours dans « Noter ». Enregistre-la ou vide-la d’abord.');return}draft=blank();draft.type=b.dataset.a==='go'?'depart':'retour'}
     draft.trip=t.url;draft.tripSet=true;draft.tripName=t.Trajet||'';fill();keep();go('noter')}};
@@ -318,7 +319,8 @@ $('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=t
 function paintShots(){$('tf-shots').hidden=!tripShots.length;$('tf-ph').innerHTML=tripShots.map((p,i)=>`<div><img src="${esc(p.local)}" alt="Capture ${i+1}"></div>`).join('')}
 async function received(){
   const s=await PONT.partage();if(!s)return;
-  if(s.perdu){say('La capture ne s’est pas transmise. Partage-la encore une fois.',10000);return}
+  if(s.traces){await gotTrace(s.traces);return}
+  if(s.perdu){say('Le fichier ne s’est pas transmis. Partage-la encore une fois.',10000);return}
   const shots=s.images.map(f=>({file:f,local:URL.createObjectURL(f)}));
   $('pg-i').innerHTML=shots.map((p,i)=>`<div><img src="${esc(p.local)}" alt="Capture ${i+1}"></div>`).join('');
   $('pg-src').hidden=!s.sources;if(s.sources)$('pg-src').href=s.sources;
@@ -340,6 +342,47 @@ async function received(){
   near();tripsWait=near;
 }
 let tripsWait=null;
+
+/* tracé GPS : reçu par le partage ou choisi dans les fichiers */
+let trace=null;
+const hour=s=>new Date(s).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+async function gotTrace(files){try{showTrace(await PONT.traces.lire(files),null)}catch(e){say('Tracé pas lu : '+why(e)+'.',10000)}}
+function paintTrace(){
+  const P=trace.parties,off=P.filter(p=>p.pied).reduce((s,p)=>s+p.km,0);
+  $('tc-t').textContent=`${fr(PONT.traces.km(trace))} km en voiture, ${day(P[0].debut,{weekday:'long',day:'numeric',month:'long'})} de ${hour(P[0].debut)} à ${hour(P[P.length-1].fin)}.`+(off>=.05?` ${fr(Math.round(off*10)/10)} km à pied ou à l’arrêt, mis de côté.`:'');
+  const d=PONT.traces.dessiner(trace);
+  $('tc-d').innerHTML=d.chemins.map(c=>`<path class="${c.pied?'pied':''}" d="${c.d}"/>`).join('')+`<circle cx="${d.depart[0]}" cy="${d.depart[1]}" r="5"/><circle class="fin" cx="${d.arrivee[0]}" cy="${d.arrivee[1]}" r="5"/>`;
+}
+function showTrace(t,trip){
+  trace=t;const P=t.parties,first=P[0].debut,last=P[P.length-1].fin;
+  $('tc-p').innerHTML=P.map((p,i)=>`<label><input type="checkbox" data-i="${i}" ${p.pied?'':'checked'}><span>De ${hour(p.debut)} à ${hour(p.fin)} : ${fr(p.km)} km</span></label>`).join('');
+  $('tc-l').hidden=!!trip;$('tc-go').textContent=trip?'Enregistrer la correction':'Enregistrer le tracé';
+  const choose=()=>{ /* le trajet du même jour est proposé d'abord ; un choix fait à la main n'est pas changé */
+    const L=trips.filter(x=>x.Statut!=='Annulé').slice(0,30),d=ymd(first),same=L.find(x=>x.start&&tday(x)<=d&&(x.end?ymd(x.end):x.Statut==='En cours'?'9':tday(x))>=d);
+    const was=$('tc-s').dataset.touched?$('tc-s').value:same?.url||'';
+    $('tc-s').innerHTML='<option value="">Nouveau trajet</option>'+L.map(x=>`<option value="${esc(x.url)}">${esc(x.Trajet||'Sans nom')}${x.start?', '+esc(day(x.start)):''}</option>`).join('');$('tc-s').value=was;named()};
+  const named=()=>{$('tc-n').hidden=!!trip||!!$('tc-s').value};
+  delete $('tc-s').dataset.touched;$('tc-s').onchange=()=>{$('tc-s').dataset.touched=1;named()};
+  $('tc-i').value='Balade du '+day(first,{day:'numeric',month:'long'});choose();if(!trip)tripsWait=choose;
+  let made='';
+  $('tc-go').onclick=async()=>{
+    let url=trip?.url||$('tc-s').value||made;const name=$('tc-i').value.trim(),old=trips.find(x=>x.url===url);
+    if(!url&&!name){say('Donne un nom au trajet.');$('tc-i').focus();return}
+    if(!mcp||(!trip&&!tripsOk)){say('Tes trajets ne sont pas encore chargés. Réessaie dans un instant.');return}
+    if(!trip&&old?.trace&&!$('tc-go').dataset.sure){$('tc-go').dataset.sure=1;$('tc-go').textContent='Remplacer l’ancien tracé';say('Ce trajet a déjà un tracé. Touche encore pour le remplacer.');return}
+    $('tc-go').disabled=true;
+    try{
+      if(!url){const x=await call('notion-create-pages',{parent:{data_source_id:DS},pages:[{properties:{Trajet:name,Statut:'Terminé',Usage:'Personnel','Moyen de transport':'Autopartage','date:Dates:start':first,'date:Dates:end':last,'date:Dates:is_datetime':1}}],allow_async:false});url=made=norm(x.pages[0].url)}
+      const k=await PONT.traces.garder(pid(url),trace);
+      PONT.oublierPartage();$('tc').close();go('trajets');say(`Tracé enregistré : ${fr(k)} km en voiture.`);await loadTrips();
+    }catch(e){say('Tracé pas enregistré : '+why(e)+'. Rien n’est perdu, réessaie.',12000)}
+    $('tc-go').disabled=false;
+  };
+  delete $('tc-go').dataset.sure;$('tc-c').open=false;paintTrace();$('tc').showModal();$('tc').scrollTop=0;
+}
+$('tc-p').onchange=e=>{trace.parties[+e.target.dataset.i].pied=!e.target.checked;paintTrace()};
+$('tc-x').onclick=()=>$('tc').close();$('tc').addEventListener('close',()=>{tripsWait=null});
+$('t-trace').onclick=()=>$('t-gpx').click();$('t-gpx').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)gotTrace(f)};
 $('pg-x').onclick=()=>$('pg').close();$('pg').addEventListener('close',()=>{tripsWait=null});
 
 /* bilan */

@@ -1,6 +1,7 @@
 // Pont entre les écrans du carnet et le serveur de La Gare.
 // carnet.js ne connaît que ce qui est exposé ici : on peut brancher un autre stockage sans le modifier.
 import { hoteItineraire, lireItineraire } from "./itineraire.js";
+import { analyser, dessiner, kmVehicule, lireGpx } from "./trace.js";
 import { lirePartage } from "../partage.js";
 
 const recherche = location.search, arrivee = new URLSearchParams(recherche);
@@ -159,6 +160,12 @@ const dictation = Reconnaissance && (() => {
 
 async function partage() {
   if (arrivee.has("perdu")) return { perdu: true };
+  const t = Math.min(Number(arrivee.get("traces")) || 0, 10);
+  if (t) {
+    const c = await caches.open("partage").catch(() => null), traces = [];
+    for (let i = 0; i < t; i++) { const r = await c?.match("/partage/trace-" + i); if (r) traces.push(await r.blob()); }
+    return traces.length ? { traces } : { perdu: true };
+  }
   const n = Math.min(Number(arrivee.get("images")) || 0, 10), images = [];
   if (n) {
     const c = await caches.open("partage").catch(() => null);
@@ -191,10 +198,22 @@ async function capturer(trajet, images) {
   await api("captures", { trajet, captures: images.map((p) => ({ id: p.nom, depot: p.depot })) });
 }
 
+// Plusieurs fichiers partagés ensemble ne font qu'un tracé.
+async function lireTraces(fichiers) {
+  const morceaux = [];
+  for (const f of fichiers) { if (f.size > 40e6) throw new Error("ce fichier est trop lourd"); morceaux.push(...lireGpx(await f.text())); }
+  return analyser(morceaux.sort((a, b) => a[0][2] - b[0][2]));
+}
+const traces = {
+  lire: lireTraces, dessiner, km: kmVehicule,
+  ouvrir: async (trajet) => (await api("trace?trajet=" + trajet)).trace,
+  garder: async (trajet, trace) => (await api("trace", { trajet, trace })).km,
+};
+
 window.carnetPont = Object.assign(pont, {
   use: async (nom) => ({ db, assets, mcp, downloads, dictation })[nom] || null,
   photo: (id) => attente.get(id)?.url || (pages.has(id) ? `/api/carnet/photo/${pages.get(id)}/${encodeURIComponent(id)}` : ""),
-  partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
+  traces, partage, itineraire, capturer, oublierPartage: () => { caches.delete("partage").catch(() => {}); },
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(() => {});
 const ecrans = document.createElement("script");

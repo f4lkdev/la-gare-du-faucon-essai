@@ -1,6 +1,7 @@
 // Module « Carnet d'autopartage » : trajets, notes et photos, rangés dans deux bases Notion.
 // Séparé du reste de La Gare : il ne reçoit que l'appel à Notion et la classe d'erreur.
 import { hoteItineraire } from "../public/carnet/itineraire.js";
+import { kmVehicule, verifierTrace } from "../public/carnet/trace.js";
 
 const API = "https://api.notion.com/v1", VERSION = "2026-12-01";
 const MAX_PHOTO = 10 * 1024 * 1024, MAX_PHOTOS = 40;
@@ -14,11 +15,11 @@ const TRAJET = {
   "Véhicule": "rich_text", Station: "rich_text", "Km départ": "number", "Km retour": "number", "Batterie départ (%)": "number", "Batterie retour (%)": "number",
   "Jours facturés": "number", "Péages (€)": "number", "Coût recharges (€)": "number", "Coût évité (€)": "number", "Sans cette voiture": "select", "Note /5": "number",
   Recharges: "rich_text", "Remarques / incidents": "rich_text", "Piste d'amélioration": "rich_text",
-  "Accès au véhicule (min)": "number", "Retour après dépôt (min)": "number", "Accès par": "select", "Trajet direct (min)": "number", "Rendez-vous": "url",
+  "Accès au véhicule (min)": "number", "Retour après dépôt (min)": "number", "Accès par": "select", "Trajet direct (min)": "number", "Rendez-vous": "url", "Km tracé": "number",
 };
 const NOTE = ["Note", "Type", "Date", "Texte", "Trajet", "Compteur (km)", "Batterie (%)", "Lieu", "Lien", "Photos", "Miniatures", "Technique", "Identifiant"];
 // Une base est reconnue à ses colonnes : ni son nom ni son adresse ne sont écrits dans le code.
-const RECONNAITRE = { trajets: ["Trajet", "Statut", "Dates", "Km départ", "Itinéraire", "Captures"], notes: NOTE };
+const RECONNAITRE = { trajets: ["Trajet", "Statut", "Dates", "Km départ", "Itinéraire", "Captures", "Tracé", "Km tracé"], notes: NOTE };
 const NOM_BASE = { trajets: "des trajets", notes: "« Notes du carnet »" };
 
 const nu = (t) => String(t || "").replaceAll("-", "").toLowerCase();
@@ -87,7 +88,7 @@ export function creerCarnet({ notion, Refus }) {
   // --- Trajets ---
 
   function lireTrajet(p) {
-    const t = { url: p.url, id: nu(p.id), "Ajouté le": p.created_time, captures: (p.properties?.Captures?.files || []).length };
+    const t = { url: p.url, id: nu(p.id), "Ajouté le": p.created_time, captures: (p.properties?.Captures?.files || []).length, trace: Boolean(p.properties?.["Tracé"]?.files?.length) };
     for (const [nom, type] of Object.entries(TRAJET)) {
       const v = p.properties?.[nom];
       if (type === "date") { t[`date:${nom}:start`] = v?.date?.start || null; t[`date:${nom}:end`] = v?.date?.end || null; }
@@ -100,7 +101,7 @@ export function creerCarnet({ notion, Refus }) {
 
   async function listerTrajets(env, suite) {
     const b = await bases(env);
-    const r = await notion(env, requeteBase(b.trajets, [...Object.keys(TRAJET), "Captures"]), { page_size: 100, sorts: [{ timestamp: "created_time", direction: "descending" }], ...(suite && { start_cursor: suite }) });
+    const r = await notion(env, requeteBase(b.trajets, [...Object.keys(TRAJET), "Captures", "Tracé"]), { page_size: 100, sorts: [{ timestamp: "created_time", direction: "descending" }], ...(suite && { start_cursor: suite }) });
     return { trajets: (r.results || []).map(lireTrajet), suite: r.has_more ? r.next_cursor : null, adresse: b.adresse };
   }
 
@@ -145,15 +146,19 @@ export function creerCarnet({ notion, Refus }) {
     if (requete.headers.get("Content-Type") !== "image/jpeg") throw new Refus(415, "Format refusé.");
     const octets = await requete.arrayBuffer();
     if (!octets.byteLength || octets.byteLength > MAX_PHOTO) throw new Refus(413, "La photo est trop lourde.");
-    const depot = await notion(env, "/file_uploads", { mode: "single_part", filename: "photo.jpg", content_type: "image/jpeg" });
+    return { depot: await deposer(env, octets, "photo.jpg", "image/jpeg", "la photo") };
+  }
+
+  async function deposer(env, contenu, nom, type, quoi) {
+    const depot = await notion(env, "/file_uploads", { mode: "single_part", filename: nom, content_type: type });
     const f = new FormData();
-    f.append("file", new Blob([octets], { type: "image/jpeg" }), "photo.jpg");
+    f.append("file", new Blob([contenu], { type }), nom);
     let r;
     try {
       r = await fetch(`${API}/file_uploads/${verifierId(depot.id)}/send`, { method: "POST", headers: { Authorization: "Bearer " + env.NOTION_TOKEN, "Notion-Version": VERSION }, body: f, signal: AbortSignal.timeout(60000) });
     } catch { throw new Refus(504, "Notion ne répond pas. Réessaie dans un instant."); }
-    if (!r.ok) { console.error("Notion, photo", r.status); throw new Refus(502, "Notion a refusé la photo."); }
-    return { depot: depot.id };
+    if (!r.ok) { console.error("Notion, envoi de fichier", r.status); throw new Refus(502, `Notion a refusé ${quoi}.`); }
+    return depot.id;
   }
 
   const nouveauFichier = (nom, depot) => ({ name: nom + ".jpg", type: "file_upload", file_upload: { id: verifierId(depot) } });
@@ -294,6 +299,27 @@ export function creerCarnet({ notion, Refus }) {
     return { ok: true };
   }
 
+  // --- Tracés GPS : un fichier par trajet, dans la colonne « Tracé ». Il montre les lieux de départ et d'arrivée : jamais dans le bilan. ---
+
+  async function enregistrerTrace(env, corps) {
+    const trace = verifierTrace(corps.trace);
+    if (!trace) throw new Refus(400, "Tracé illisible ou trop long.");
+    const b = await bases(env);
+    await page(env, corps.trajet, b.trajets);
+    const depot = await deposer(env, JSON.stringify(trace), "trace.json", "application/json", "le tracé"), km = kmVehicule(trace);
+    await notion(env, "/pages/" + corps.trajet, { properties: { "Tracé": { files: [{ name: "trace.json", type: "file_upload", file_upload: { id: verifierId(depot) } }] }, "Km tracé": { number: km } } }, "PATCH");
+    return { km };
+  }
+
+  async function lireTrace(env, id) {
+    const b = await bases(env), p = await page(env, id, b.trajets), adresse = adresseFichier(p.properties?.["Tracé"]?.files?.[0]);
+    if (!adresse) throw new Refus(404, "Ce trajet n'a pas de tracé.");
+    let trace = null;
+    try { const r = await fetch(adresse, { signal: AbortSignal.timeout(30000) }); if (r.ok) trace = verifierTrace(await r.json()); } catch { /* refusé ci-dessous */ }
+    if (!trace) throw new Refus(502, "Le tracé est illisible.");
+    return { trace };
+  }
+
   // Un lien court de Google Maps ne dit rien : on suit ses redirections, uniquement chez Google et Waze.
   async function suivreLien(valeur) {
     let u;
@@ -322,6 +348,8 @@ export function creerCarnet({ notion, Refus }) {
       case "GET /api/carnet/trajets": return json(await listerTrajets(env, p.get("suite")));
       case "POST /api/carnet/trajets": return json(await enregistrerTrajet(env, await lire()), 201);
       case "POST /api/carnet/captures": return json(await ajouterCaptures(env, await lire()));
+      case "GET /api/carnet/trace": return json(await lireTrace(env, p.get("trajet")));
+      case "POST /api/carnet/trace": return json(await enregistrerTrace(env, await lire(600000)));
       case "GET /api/carnet/notes": return json(await listerNotes(env, p.get("suite")));
       case "POST /api/carnet/notes": return json(await enregistrerNote(env, await lire(60000)), 201);
       case "POST /api/carnet/notes/supprimer": return json(await supprimerNote(env, await lire()));

@@ -212,7 +212,7 @@ async function recevoirPartage(requete) {
   const vers = (chemin, champs) => Response.redirect(new URL(chemin + "?" + new URLSearchParams(champs), requete.url).href, 303);
   let f;
   try { f = await requete.formData(); } catch { return vers("/", {}); }
-  if (f.getAll("images").some((x) => typeof x !== "string" && x.size)) return vers("/carnet/", { perdu: "1" });
+  if ([...f.getAll("images"), ...f.getAll("traces")].some((x) => typeof x !== "string" && x.size)) return vers("/carnet/", { perdu: "1" });
   return vers("/", Object.fromEntries(["title", "text", "url"].map((c) => [c, String(f.get(c) || "").slice(0, 4000)])));
 }
 

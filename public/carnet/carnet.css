@@ -139,3 +139,12 @@ dialog button:not(.main):not(.yes):not(.no){background:var(--bg)}
 .in .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px}
 details summary{cursor:pointer;font-weight:700;padding:10px 0;min-height:44px}
 details>div{display:grid;gap:14px;padding-top:6px}
+
+/* tracé GPS */
+.carte{width:100%;height:auto;border-radius:8px;background:var(--bg)}
+.carte path{fill:none;stroke:var(--link);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.carte .pied{stroke:var(--mute);stroke-width:2;stroke-dasharray:1 5}
+.carte circle{fill:var(--ink);stroke:var(--bg);stroke-width:2}
+.carte .fin{fill:var(--link)}
+#tc-p label{align-items:center}
+#tc-p input{flex:none;width:24px;height:24px;min-height:0;margin:0}
