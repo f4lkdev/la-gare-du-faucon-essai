@@ -80,7 +80,7 @@ const contenu = (f) => [f.auteur ? el("p", { classe: f.texte ? "suite" : "grand"
 
 function vueRevision() {
   const { ids, i, titre, vu } = revision, f = fiches.find((x) => x.id === ids[i]);
-  if (!f) return [el("div", { classe: "carte-revision" }, el("h1", {}, "C'est revu"), el("p", { classe: "indice" }, `${compter(ids.length)}, ${titre}.`)), bouton("Recommencer", () => reviser(ids.map((id) => fiches.find((x) => x.id === id)), titre), "espace"), bouton("Terminer", () => { location.hash = ""; }, "principal")];
+  if (!f) return [el("div", { classe: "carte-revision" }, el("h1", {}, "C'est revu"), el("p", { classe: "indice" }, `${compter(ids.length)}, ${titre}.`)), bouton("Recommencer", () => reviser(fiches.filter((x) => ids.includes(x.id)), titre), "espace"), bouton("Terminer", () => { location.hash = ""; }, "principal")];
   const vide = !f.texte && !f.auteur && !f.plus;
   return [el("p", { classe: "doux" }, `${titre}, ${i + 1} sur ${ids.length}`),
     el("div", { classe: "carte-revision" }, el("h1", { classe: f.titre.length > 60 ? "long" : "" }, f.titre), f.cles ? el("p", { classe: "indice" }, f.cles) : null,
