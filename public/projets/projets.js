@@ -67,7 +67,7 @@ function annoncer(texte, annuler) {
 
 // L'écran ne change qu'une fois l'écriture confirmée par Notion.
 async function marquer(t, fait, retour = {}) {
-  if (ecritures) return;
+  if (ecritures) { annoncer("Un enregistrement est déjà en cours. Attends un instant, puis recommence."); return; }
   ecritures++; annoncer(fait ? "J'enregistre…" : "Je remets à faire…");
   try {
     const { tache } = await demander("/tache", { id: t.id, fait, ...retour });

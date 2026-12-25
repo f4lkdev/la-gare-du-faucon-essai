@@ -124,7 +124,7 @@ test("cocher une tâche déjà faite ailleurs ne change ni sa date ni rien d'aut
 });
 test("cocher : demandes refusées, sans rien écrire", async () => {
   const id = await nouvelle("À faire"), autre = await ajouter("projets", { Projet: titre("Cabane") });
-  for (const corps of [{ id }, { id, fait: "oui" }, { id, fait: false, statut: "Fait" }, { id, fait: true, le: "2999-01-01" }, { id, fait: true, le: "2026-99-01" }, { id, fait: true, le: 5 }, { id: "../x", fait: true }, { fait: true }]) assert.equal((await appeler("projets/tache", corps)).statut, 400, JSON.stringify(corps));
+  for (const corps of [{ id }, { id, fait: "oui" }, { id, fait: false, statut: "Fait" }, { id, fait: true, le: "2999-01-01" }, { id, fait: true, le: "2026-99-01" }, { id, fait: true, le: "2026-02-31" }, { id, fait: true, le: "" }, { id, fait: true, le: false }, { id, fait: true, le: 0 }, { id, fait: true, le: 5 }, { id: "../x", fait: true }, { fait: true }]) assert.equal((await appeler("projets/tache", corps)).statut, 400, JSON.stringify(corps));
   assert.equal((await appeler("projets/tache", { id: autre, fait: true })).statut, 404); // une page d'une autre base
   const r = await worker.fetch(new Request(BASE + "/api/projets/tache", { method: "POST", headers: { Cookie: cookie, Origin: "https://ailleurs.test", "Content-Type": "application/json" }, body: JSON.stringify({ id, fait: true }) }), env);
   assert.equal(r.status, 403); assert.equal(ecrits(), 0); assert.deepEqual(etat(id), ["À faire", null]);
@@ -132,15 +132,19 @@ test("cocher : demandes refusées, sans rien écrire", async () => {
 test("visuel : la couverture de la fiche, et seulement une image d'un projet", async () => {
   const id = await ajouter("projets", { Projet: titre("Cabane") }), t1 = await nouvelle("À faire"), voir = (x) => worker.fetch(new Request(BASE + "/api/projets/visuel?id=" + x, { headers: { Cookie: cookie } }), env);
   assert.equal((await voir(id)).status, 404); assert.equal((await voir(t1)).status, 404); assert.equal((await voir("x")).status, 400);
-  const fiche = faux.pages.find((p) => p.id === id), avant = globalThis.fetch; let type = "image/webp";
+  const appels = []; const fiche = faux.pages.find((p) => p.id === id), avant = globalThis.fetch; let type = "image/webp", corps = "img", statut = 200;
   Object.assign(fiche, { cover: { type: "file", file: { url: "https://images.exemple/a.webp?signature=1" } }, last_edited_time: "2026-12-25T08:00:00.000Z" });
-  globalThis.fetch = async (u, o) => (String(u).startsWith("https://images.exemple/") ? new Response("img", { headers: { "Content-Type": type } }) : avant(u, o));
+  globalThis.fetch = async (u, o) => { if (!String(u).startsWith("https://images.exemple/")) return avant(u, o); appels.push(o.redirect); return new Response(corps, { status: statut, headers: { "Content-Type": type } }); };
   try {
     assert.equal((await appeler("projets")).projets[0].visuel, "2026-12-25T08:00:00.000Z");
     const r = await voir(id); assert.deepEqual([r.status, r.headers.get("Content-Type"), await r.text()], [200, "image/webp", "img"]); assert.match(r.headers.get("Cache-Control"), /^private/);
     type = "text/html"; assert.equal((await voir(id)).status, 502);
     type = "image/svg+xml"; assert.equal((await voir(id)).status, 502);
-    fiche.cover = { type: "external", external: { url: "http://images.exemple/a.webp" } }; assert.equal((await voir(id)).status, 404);
+    type = "image/webp"; corps = new Blob([new Uint8Array(8e6 + 1)]).stream(); assert.equal((await voir(id)).status, 502); // trop lourde, sans taille annoncée
+    corps = null; statut = 302; assert.equal((await voir(id)).status, 502); assert.ok(appels.every((r) => r === "manual"));
+    appels.length = 0; // un lien vers un autre site n'est jamais ouvert
+    fiche.cover = { type: "external", external: { url: "https://images.exemple/a.webp" } }; assert.equal((await voir(id)).status, 404); assert.equal(appels.length, 0);
+    assert.equal("visuel" in (await appeler("projets")).projets[0], false);
   } finally { globalThis.fetch = avant; }
 });
 test("sans code d'accès, rien n'est lu ni écrit", async () => {

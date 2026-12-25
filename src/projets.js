@@ -5,6 +5,8 @@ const MAX_LISTE = 1000, MAX_FAITES = 300, MAX_ETAPES = 5, MAX_IMAGE = 8e6;
 const FAIT = "Fait", OUVERTS = ["À faire", "En cours", "En attente de validation"], IMAGES = ["image/webp", "image/png", "image/jpeg", "image/avif", "image/gif"];
 // Notion donne une date seule ou une date avec heure : dans ce cas, le jour est celui de Paris.
 const jourParis = (d) => (!d ? "" : d.length <= 10 ? d : new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(d)));
+// « 2026-02-31 » ressemble à une date mais n'existe pas : la date relue doit être la même.
+const estJour = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
 const sansTirets = (id) => String(id || "").replaceAll("-", "").toLowerCase();
 
 export const BASES_PROJETS = [
@@ -31,7 +33,7 @@ export function creerProjets({ notion, Refus }) {
       lien: (c) => p[c].url || "",
       liens: (c) => (p[c].relation || []).map((r) => r.id),
     };
-    return { id: page.id, notion: page.url || "", nom: texteBrut(p[base.titre].title).trim() || "Sans nom", ...base.lire(colonnes), ...(base.cle === "PROJETS_ID" && page.cover && { visuel: page.last_edited_time || "1" }) };
+    return { id: page.id, notion: page.url || "", nom: texteBrut(p[base.titre].title).trim() || "Sans nom", ...base.lire(colonnes), ...(base.cle === "PROJETS_ID" && page.cover?.type === "file" && { visuel: page.last_edited_time || "1" }) };
   }
 
   async function listerBase(env, base) {
@@ -80,7 +82,7 @@ export function creerProjets({ notion, Refus }) {
     if (typeof corps.fait !== "boolean") throw new Refus(400, "Dis si la tâche est faite ou non.");
     if (corps.statut !== undefined && !OUVERTS.includes(corps.statut)) throw new Refus(400, "Statut inconnu.");
     // « le » sert à annuler une correction : la tâche retrouve sa date d'origine, ou aucune si elle n'en avait pas.
-    if (corps.le && (typeof corps.le !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(corps.le) || Number.isNaN(Date.parse(corps.le)) || corps.le > jourParis(new Date().toISOString()))) throw new Refus(400, "Date refusée.");
+    if (corps.le !== undefined && corps.le !== null && (!estJour(corps.le) || corps.le > jourParis(new Date().toISOString()))) throw new Refus(400, "Date refusée.");
     const page = await trouver(env, TACHES, corps.id), tache = lire(TACHES, page);
     if ((tache.statut === FAIT) === corps.fait) return { tache };
     const jour = corps.le === undefined ? jourParis(new Date().toISOString()) : corps.le;
@@ -89,14 +91,20 @@ export function creerProjets({ notion, Refus }) {
   }
 
   // Le visuel d'un projet est la couverture de sa fiche. L'adresse donnée par Notion expire : La Gare relit l'image à chaque fois et la garde un jour sur l'appareil.
+  // Seulement une image déposée dans Notion : un lien vers un autre site n'est jamais ouvert, et une redirection non plus.
   async function visuel(env, id) {
-    const { cover } = await trouver(env, BASES_PROJETS[0], id), adresse = cover?.[cover.type]?.url || "";
+    const { cover } = await trouver(env, BASES_PROJETS[0], id), adresse = (cover?.type === "file" && cover.file?.url) || "";
     if (!adresse.startsWith("https://")) throw new Refus(404, "Pas encore de visuel.");
     let r;
-    try { r = await fetch(adresse, { signal: AbortSignal.timeout(15000) }); } catch { throw new Refus(504, "Le visuel ne répond pas."); }
+    try { r = await fetch(adresse, { redirect: "manual", signal: AbortSignal.timeout(15000) }); } catch { throw new Refus(504, "Le visuel ne répond pas."); }
     const type = (r.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
     if (!r.ok || !IMAGES.includes(type) || Number(r.headers.get("Content-Length")) > MAX_IMAGE) throw new Refus(502, "Visuel illisible.");
-    return new Response(r.body, { headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'" } });
+    const morceaux = []; let taille = 0;
+    try {
+      for await (const m of r.body || []) { taille += m.byteLength; if (taille > MAX_IMAGE) break; morceaux.push(m); } // la taille annoncée peut manquer : on compte
+    } catch { throw new Refus(504, "Le visuel ne répond pas."); }
+    if (!taille || taille > MAX_IMAGE) throw new Refus(502, "Visuel illisible.");
+    return new Response(new Blob(morceaux), { headers: { "Content-Type": type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'" } });
   }
   return { lister, marquer, visuel };
 }

@@ -42,7 +42,7 @@ for (const [nom, projet, qui, priorite, echeance, statut, faitLe, notes] of [["E
 for (const [nom, jour, etat] of [["Maquette dessinée", -25], ["Première version", -18], ["Ajout des photos", -12], ["Recherche par ingrédient", -8], ["Essai par une amie", -4], ["Version 0.3 prête", -1], ["Partage d'une recette", 10, "À venir"]])
   await ajouterFiche("etapes", { "Étape": titre(nom), Date: dans(jour), "État": un(etat || "Passée"), Projet: { relation: projets["Appli de recettes"] } });
 // Un projet a déjà sa couverture dans Notion, les autres montrent le néon de départ.
-Object.assign(carnet.pages.find((p) => p.id === projets["Cabane de jardin"][0].id), { cover: { type: "external", external: { url: "https://images.exemple/faucon.webp" } }, last_edited_time: "2026-12-25T08:00:00.000Z" });
+Object.assign(carnet.pages.find((p) => p.id === projets["Cabane de jardin"][0].id), { cover: { type: "file", file: { url: "https://images.exemple/faucon.webp" } }, last_edited_time: "2026-12-25T08:00:00.000Z" });
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
 globalThis.fetch = async (url, o = {}) => {
   const rendu = await carnet.repondre(url, o);

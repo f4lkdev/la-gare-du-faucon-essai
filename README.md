@@ -102,7 +102,7 @@ Ce qui attend David, puis l'avancement de chaque projet, à partir de trois base
 - L'écran se met à jour au retour sur la page, puis toutes les deux minutes.
 - Urgence, toujours avec un mot : en retard (rouge), urgent (orange), sous 7 jours (ambre), tranquille (bleu), plus tard (gris), fait (vert). Un projet prend la couleur de sa tâche la plus pressée.
 - « Fait récemment » : les sept derniers jours. L'historique réunit les 300 dernières tâches faites et les étapes passées. « À vérifier » : tâches faites sans date, ou sans lien ni note.
-- Visuel d'un projet : la couverture de sa fiche Notion, lue par La Gare (`/api/projets/visuel`). Sans couverture, un néon choisi d'après les mots du titre (`motifs.js`, tracés Lucide, licence dans `lucide-licence.txt`).
+- Visuel d'un projet : l'image déposée en couverture de sa fiche Notion (pas un lien vers un autre site), lue par La Gare (`/api/projets/visuel`). Sans couverture, un néon choisi d'après les mots du titre (`motifs.js`, tracés Lucide, licence dans `lucide-licence.txt`).
 - « Ce qui m'attend » : les tâches ouvertes de David (« David », « David puis IA » ou sans personne) et toutes celles en attente de validation. Retards en tête.
 - Actifs : statuts Développement, Vitrine et Économique. Dans chaque groupe, le projet qui a bougé en dernier est en tête.
 - Aucun nom de projet ni de tâche dans ce dépôt.
