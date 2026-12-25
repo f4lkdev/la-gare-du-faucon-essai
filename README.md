@@ -1,4 +1,4 @@
-# La Gare (0.5.13)
+# La Gare (0.5.14)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -92,6 +92,16 @@ Fiches à retrouver et à réviser : mots, méthodes, astuces, poèmes et réfé
 - Une nouvelle citation est marquée « À vérifier », un nouveau speech « Brouillon ». Les pitchs archivés ne s'affichent pas.
 - Une fiche se corrige dans Notion. Aucune fiche n'est supprimée par La Gare.
 - Aucun contenu de fiche dans ce dépôt.
+
+## Module Projets
+
+Ce qui attend David, puis l'avancement de chaque projet, à partir de trois bases Notion : projets (`PROJETS_ID`), tâches (`TACHES_ID`) et étapes (`ETAPES_ID`). Le module tient dans `public/projets/`, `src/projets.js` et `test/projets.test.js`.
+
+- Les trois bases doivent être ajoutées à la connexion Notion « La Gare ». Une base absente est signalée à l'écran, les autres s'affichent.
+- Lecture seule : La Gare ne modifie rien dans ces bases. Une tâche s'ouvre dans Notion.
+- « Ce qui m'attend » : les tâches ouvertes de David (« David », « David puis IA » ou sans personne) et toutes celles en attente de validation. Retards en tête.
+- Actifs : statuts Développement, Vitrine et Économique. Dans chaque groupe, le projet qui a bougé en dernier est en tête.
+- Aucun nom de projet ni de tâche dans ce dépôt.
 
 ## Miniatures
 
