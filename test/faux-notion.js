@@ -9,7 +9,7 @@ const colonnes = {
   astuces: { Astuce: "title", Domaine: "select", "En bref": "rich_text", "Piège à éviter": "rich_text", Source: "url", Statut: "select", "Révision": "select" },
   pitchs: { Titre: "title", Type: "select", "Version courte (mobile)": "rich_text", "Développement (grand écran)": "rich_text", "Mots-clés": "rich_text", "Contexte d'usage": "multi_select", Univers: "multi_select", Niveau: "select", Statut: "status", "Source principale": "url", "Révision": "select" },
   projets: { Projet: "title", Statut: "select", "On en est ici": "rich_text", "Prochaine action": "rich_text", "Page du projet": "url", "Dernière revue": "date" },
-  taches: { "Tâche": "title", Statut: "status", Qui: "select", "Priorité": "select", "Échéance": "date", Projet: "relation" },
+  taches: { "Tâche": "title", Statut: "status", Qui: "select", "Priorité": "select", "Échéance": "date", Projet: "relation", "Fait le": "date", Notes: "rich_text", Lien: "url" },
   etapes: { "Étape": "title", Date: "date", "État": "select", Projet: "relation" },
 };
 const vide = { title: [], rich_text: [], files: [], relation: [], multi_select: [] };
@@ -64,7 +64,7 @@ export function creerFauxNotion() {
       if (voulues.some((c) => !colonnes[base][c])) return refuse("colonne demandée");
       let l = pages.filter((p) => p.parent.data_source_id === BASES[base] && !p.in_trash);
       if (corps.filter?.url) l = l.filter((p) => p.properties[corps.filter.property].url === corps.filter.url.equals);
-      else if (corps.filter?.status) l = l.filter((p) => p.properties[corps.filter.property].status?.name !== corps.filter.status.does_not_equal);
+      else if (corps.filter?.status) l = l.filter((p) => { const { equals, does_not_equal } = corps.filter.status, n = p.properties[corps.filter.property].status?.name; return equals ? n === equals : n !== does_not_equal; });
       else if (corps.filter) l = l.filter((p) => (p.properties[corps.filter.property].rich_text || []).map((m) => m.plain_text).join("") === corps.filter.rich_text.equals);
       const de = Number(corps.start_cursor || 0);
       return Response.json({ results: structuredClone(l.slice(de, de + corps.page_size)), has_more: l.length > de + corps.page_size, next_cursor: String(de + corps.page_size) });

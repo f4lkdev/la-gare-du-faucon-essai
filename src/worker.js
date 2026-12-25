@@ -227,6 +227,8 @@ async function repondre(requete, env) {
   if (route === "POST /api/notes-rapides") return json(await notesRapides.creer(env, await lireCorps(requete, 45000)), 201);
   if (route === "POST /api/notes-rapides/modifier") return json(await notesRapides.modifier(env, await lireCorps(requete, 45000)));
   if (route === "GET /api/projets") return json(await projets.lister(env));
+  if (route === "GET /api/projets/visuel") return projets.visuel(env, url.searchParams.get("id"));
+  if (route === "POST /api/projets/tache") return json(await projets.marquer(env, await lireCorps(requete)));
   if (route === "GET /api/robert") return json(await robert.lister(env));
   if (route === "GET /api/robert/lire") return json(await robert.ouvrir(env, url.searchParams.get("id")));
   if (route === "POST /api/robert") return json(await robert.creer(env, await lireCorps(requete, 45000)), 201);
