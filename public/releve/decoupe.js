@@ -66,29 +66,36 @@ const estOp = (t) => /^\s*\d\d[/.]\d\d(?:[/.]\d{2,4})?\b/.test(t) && /\d,\d\d(?!
 const FIN = /totaux des mouvements|nouveau solde au/, DEBUT = /solde precedent/;
 const PIED = /suite\s*>|rcs paris|siege social|552 ?120 ?222|n° ?ademe|operation exoneree|mediateur|au capital de|^\s*ra\d{5,}/;
 
-// « comment » dit comment la zone a été trouvée : cadre, texte, memoire, ou rien.
-export function zones({ lines, H, cadres = [] }, memoire) {
+// « comment » dit comment la zone a été trouvée : cadre, texte ou rien. « bornes » : ce qui ne doit jamais être coupé, lignes de détail comprises.
+export function zones({ lines, H, cadres = [] }) {
   const ops = lines.filter((l) => estOp(l.t)), haut = (l) => (l.y - l.h * 1.35) / H, bas = (l) => (l.y + l.h * 0.6) / H;
-  const reperes = lines.filter((l) => estOp(l.t) || FIN.test(l.f) || DEBUT.test(l.f)), dans = (c) => reperes.some((l) => l.y / H > c.top && l.y / H < c.bottom);
-  const depart = memoire ? { top: memoire.top, bottom: memoire.bottom, comment: "memoire" } : { top: 0.3, bottom: 0.92, comment: "rien" };
-  let z;
+  const reperes = lines.filter((l) => estOp(l.t) || FIN.test(l.f) || DEBUT.test(l.f)), depart = { top: 0.3, bottom: 0.92, comment: "rien", ops, bornes: null, solde: false };
   if (!lines.length) {
     const c = [...cadres].sort((a, b) => b.bottom - b.top - (a.bottom - a.top))[0];
-    return { ...(c ? { ...c, comment: "cadre" } : depart), ops, keep: true, scan: true, bornes: null };
+    return { ...depart, ...(c && { ...c, comment: "cadre" }), keep: true, scan: true };
   }
-  if (!reperes.length) return { ...depart, ops, keep: false, bornes: null };
-  const bornes = { top: haut(reperes[0]), bottom: bas(reperes[reperes.length - 1]) }, bons = cadres.filter(dans);
-  if (bons.length) z = { top: Math.min(bons[0].top, bornes.top), bottom: /nouveau solde au/.test(reperes[reperes.length - 1].f) ? bornes.bottom : Math.max(...bons.map((c) => c.bottom), bornes.bottom), comment: "cadre" };
-  else {
-    const i = lines.findIndex((l) => COLONNES(l.f)), a = i < 0 || lines[i].y > reperes[0].y ? lines.indexOf(reperes[0]) : i;
-    let k = lines.indexOf(reperes[reperes.length - 1]);
-    if (!FIN.test(lines[k].f)) while (k + 1 < lines.length && !PIED.test(lines[k + 1].f) && lines[k + 1].y - lines[k].y < 3.2 * lines[k].h) k++;
-    const suite = lines[k + 1];
-    z = { top: haut(lines[a]), bottom: Math.max(bornes.bottom, suite ? Math.min(bas(lines[k]), (suite.y - suite.h) / H) : bas(lines[k])), comment: "texte" };
-  }
-  // Réglage repris du mois précédent : le même écart, sans jamais couper une opération.
-  if (memoire?.comment === z.comment) { z.top = Math.min(z.top + memoire.dt, bornes.top); z.bottom = Math.max(z.bottom + memoire.db, bornes.bottom); }
-  return { ...z, top: clamp(z.top, 0, 0.95), bottom: clamp(z.bottom, 0.05, 1), ops, keep: true, bornes };
+  if (!reperes.length) return { ...depart, keep: false };
+  const i = lines.findIndex((l) => COLONNES(l.f)), a = i < 0 || lines[i].y > reperes[0].y ? lines.indexOf(reperes[0]) : i, fin = reperes[reperes.length - 1], solde = /nouveau solde au/.test(fin.f);
+  let k = lines.indexOf(fin);
+  if (!FIN.test(fin.f)) while (k + 1 < lines.length && !PIED.test(lines[k + 1].f) && lines[k + 1].y - lines[k].y < 3.2 * lines[k].h) k++;
+  const suite = lines[k + 1], bornes = { top: haut(reperes[0]), bottom: Math.max(bas(fin), suite ? Math.min(bas(lines[k]), (suite.y - suite.h) / H) : bas(lines[k])) };
+  const bons = cadres.filter((c) => reperes.some((l) => l.y / H > c.top && l.y / H < c.bottom));
+  const z = bons.length ? { top: Math.min(bons[0].top, bornes.top), bottom: solde ? bornes.bottom : Math.max(...bons.map((c) => c.bottom), bornes.bottom), comment: "cadre" } : { top: haut(lines[a]), bottom: bornes.bottom, comment: "texte" };
+  return { ...z, top: clamp(z.top, 0, 0.95), bottom: clamp(z.bottom, 0.05, 1), ops, keep: true, bornes, solde };
+}
+
+// --- Modèle de mise en page : la même coupe pour toutes les premières pages, toutes celles du milieu et toutes les dernières ---
+
+// Dernière page : celle du nouveau solde, sinon la dernière qui contient des opérations. Une page d'informations peut suivre.
+export function placer(pages) {
+  const utiles = pages.filter((p) => p.keep), fin = [...utiles].reverse().find((p) => p.solde) || utiles[utiles.length - 1];
+  pages.forEach((p, i) => { p.derniere = p === fin; p.role = i === 0 ? "premiere" : p === fin ? "derniere" : "milieu"; });
+}
+// La hauteur de la dernière page change chaque mois : seul son haut suit le modèle. Le modèle s'agrandit plutôt que de couper une opération.
+export function poser(p, auto, modele) {
+  const top = modele.top, bottom = p.derniere && !p.scan ? auto.bottom : modele.bottom, b = p.bornes;
+  const z = b ? { top: Math.min(top, b.top), bottom: Math.max(bottom, b.bottom) } : { top, bottom };
+  return { ...z, comment: "modele", agrandie: z.top < top - 1e-6 || z.bottom > bottom + 1e-6 };
 }
 
 // --- Masques ---

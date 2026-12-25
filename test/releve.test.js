@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { aMasquer, autoBoxes, banque, bilanMois, chercherCadres, fileName, lireMots, MASQUES, pdfFrom, periode, toLines, zones } from "../public/releve/decoupe.js";
+import { aMasquer, autoBoxes, banque, bilanMois, chercherCadres, fileName, lireMots, MASQUES, pdfFrom, periode, placer, poser, toLines, zones } from "../public/releve/decoupe.js";
 
 // Un faux relevé : [x, y depuis le haut, texte]. Tout est inventé.
 const H = 842, W = 595, produit = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
-const lire = (textes, { cadres = [], memoire, taille = 9 } = {}) => { const p = { W, H, cadres, ...toLines(textes.map(([x, y, str, tourne]) => ({ str, width: str.length * 4.5, transform: tourne ? [0, 9, -9, 0, x, H - y] : [9, 0, 0, taille, x, H - y] })), { transform: [1, 0, 0, -1, 0, H] }, produit) }; return Object.assign(p, zones(p, memoire)); };
+const lire = (textes, { cadres = [], taille = 9 } = {}) => { const p = { W, H, cadres, ...toLines(textes.map(([x, y, str, tourne]) => ({ str, width: str.length * 4.5, transform: tourne ? [0, 9, -9, 0, x, H - y] : [9, 0, 0, taille, x, H - y] })), { transform: [1, 0, 0, -1, 0, H] }, produit) }; return Object.assign(p, zones(p)); };
 const part = (s, n) => n / s.length, haut = [[300, 60, "n° 30003 01234 00051234567 89"], [300, 72, "du 01/11/2026 au 30/11/2026"], [300, 100, "M. JEAN TESTEUR"], [40, 200, "Date"], [200, 200, "Nature de l'opération"], [430, 200, "Débit"]];
 const op = (y, texte) => [[40, y, "03/11/2026"], [95, y, "04/11/2026"], [150, y, texte], [430, y, "12,00"]], pied = [40, 800, "552 120 222 RCS Paris"];
 const garde = (p, y) => y / H > p.top && y / H < p.bottom;
@@ -41,16 +41,23 @@ test("chercherCadres : deux traits de même hauteur, ni un petit encadré, ni du
   trait(15, 100, 340, 150); trait(120, 101, 340, 150); trait(285, 100, 341, 150);
   const [c, ...autres] = chercherCadres(image); assert.equal(autres.length, 0); assert.equal(c.top, 100 / h); assert.equal(c.bottom, 341 / h);
 });
-test("page sans opération laissée de côté ; page en image : cadre, sinon dernière coupe", () => {
+test("page sans opération laissée de côté ; page en image : cadre, sinon zone de départ", () => {
   assert.equal(lire([[40, 100, "Informations tarifaires"]]).keep, false);
   assert.equal(lire([], { cadres: [{ top: 0.2, bottom: 0.8 }] }).top, 0.2);
-  const p = lire([], { memoire: { top: 0.25, bottom: 0.85, dt: 0, db: 0, comment: "rien" } });
-  assert.ok(p.keep && p.scan); assert.deepEqual([p.top, p.bottom, p.comment], [0.25, 0.85, "memoire"]);
+  const p = lire([]); assert.ok(p.keep && p.scan); assert.equal(p.comment, "rien");
 });
-test("réglage gardé : même écart le mois suivant, sans couper d'opération", () => {
-  const textes = [...haut, ...op(260, "VIR"), pied], cadres = [{ top: 0.2, bottom: 0.9 }], m = (dt, db) => lire(textes, { cadres, memoire: { top: 0.1, bottom: 0.2, dt, db, comment: "cadre" } });
-  assert.ok(Math.abs(m(0.03, -0.1).top - 0.23) < 1e-9 && Math.abs(m(0.03, -0.1).bottom - 0.8) < 1e-9);
-  assert.ok(garde(m(0.5, -0.8), 260));
+test("places : 1, 2, 3 ou 4 pages, avec une page d'informations à la fin", () => {
+  const op1 = lire([...haut, ...op(220, "VIR")]), fin = lire([...haut, ...op(220, "VIR"), [200, 300, "NOUVEAU SOLDE AU 30/11/2026"]]), info = lire([[40, 100, "Informations"]]);
+  const places = (...l) => { const p = l.map((x) => ({ ...x })); placer(p); return p.map((x) => x.role + (x.derniere ? "*" : "")).join(" "); };
+  assert.equal(places(fin), "premiere*"); assert.equal(places(op1, fin), "premiere derniere*");
+  assert.equal(places(op1, op1, fin), "premiere milieu derniere*"); assert.equal(places(op1, op1, op1, fin, info), "premiere milieu milieu derniere* milieu");
+  assert.equal(places(op1, op1), "premiere derniere*");
+});
+test("modèle : repris tel quel, jamais au prix d'une opération ni d'une ligne de détail", () => {
+  const p = lire([...haut, ...op(260, "VIR"), [150, 271, "MOTIF: loyer"], pied]), modele = { top: 0.25, bottom: 0.9 };
+  assert.deepEqual(poser(p, p, modele), { ...modele, comment: "modele", agrandie: false });
+  const court = { ...p, ...poser(p, p, { top: 0.5, bottom: 0.31 }) }; assert.ok(court.agrandie && garde(court, 260) && garde(court, 271));
+  const fin = poser({ ...p, derniere: true }, p, modele); assert.equal(fin.top, 0.25); assert.equal(fin.bottom, p.bottom); assert.ok(p.bottom < 0.4);
 });
 test("les commerces et les bénéficiaires restent visibles", () => {
   assert.equal(visible("IBAN FR14 2004 1010 0505 0001 3M02 606 SPOTIFY PREMIUM"), "IBAN # SPOTIFY PREMIUM");

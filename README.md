@@ -109,7 +109,8 @@ Retire le haut, le bas et les numéros de compte des relevés bancaires PDF, ava
 
 - Tout se passe sur l'appareil. Aucune route du serveur, aucune base Notion. La règle de `/releve/*` dans `_headers` (`connect-src 'none'`) empêche la page d'envoyer quoi que ce soit : ne pas l'assouplir.
 - Ne pas ajouter les PDF au menu Partager : si `sw.js` n'est pas actif, le fichier partagé passerait par le serveur.
-- La zone gardée vient d'abord du cadre tracé autour du tableau (lu dans l'image de la page), sinon des repères de texte Société Générale, sinon de la dernière coupe faite à la main.
+- La zone gardée vient d'abord du cadre tracé autour du tableau (lu dans l'image de la page), sinon des repères de texte Société Générale, sinon du modèle.
+- Modèle de mise en page : une coupe par place (première page, milieu, dernière). Une coupe faite à la main vaut pour tous les relevés et les mois suivants. Sans coupe à la main, une page dont le cadre n'est pas trouvé reprend celui du premier relevé. La dernière page ne reprend que le haut, car sa hauteur change. Un modèle s'agrandit plutôt que de couper une opération.
 - Les commerces et les bénéficiaires restent visibles. Un IBAN est reconnu à sa clé de contrôle, pour ne pas déborder sur le nom qui suit.
 - Mots à masquer, cases et coupes à la main sont gardés dans `localStorage` (`releves-reglages-1`), sur l'appareil seulement.
 - Chaque page du nouveau PDF porte la banque, le mois et le nom choisi. Le nom du fichier aussi.
