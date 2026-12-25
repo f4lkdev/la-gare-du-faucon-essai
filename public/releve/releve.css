@@ -17,3 +17,8 @@ h1{font-size:32px;line-height:1.08}h2{margin-top:36px;font-size:21px}p{margin:8p
 .off .sheet{display:none}
 .tools{display:grid;gap:10px;margin-top:12px}
 #out img{display:block;width:100%;margin-top:16px;border:1px solid var(--trait)}
+.masques label{display:flex;align-items:center;gap:12px;min-height:44px;margin:0;font-size:16px;font-weight:400}.masques input{flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:var(--choix)}
+.lien{display:inline;width:auto;min-height:0;padding:8px 0;border:0;color:var(--accent);text-decoration:underline}
+.vider{margin-top:10px}#mois p{margin-top:8px}
+details{margin-top:20px}summary{min-height:44px;padding:10px 0;color:var(--accent);font-weight:500;cursor:pointer}
+#diagnostic{margin:10px 0;padding:10px;font:13px/1.4 monospace;white-space:pre;overflow-x:auto}

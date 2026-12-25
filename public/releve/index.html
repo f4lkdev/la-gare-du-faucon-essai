@@ -16,18 +16,41 @@
   <a class="retour" href="../">La Gare</a>
   <h1>Relevés</h1>
   <p>Garde seulement les opérations. Le haut, le bas et les numéros de compte sont retirés du nouveau fichier.</p>
-  <label for="words">Mots à masquer partout</label>
-  <input id="words" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ton nom, ton prénom" aria-describedby="aideMots">
-  <p id="aideMots" class="conseil">Sépare-les par des virgules. Ils ne sont pas enregistrés.</p>
-  <label class="bouton principal pick"><span id="pickt">Choisir mes relevés PDF</span><input id="file" type="file" accept="application/pdf,.pdf" multiple></label>
+  <div id="choix">
+    <label for="words">Mots à masquer partout</label>
+    <input id="words" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ton nom, ton prénom" aria-describedby="aideMots">
+    <p id="aideMots" class="conseil">Sépare-les par des virgules.</p>
+    <label for="etiquette">Nom à mettre à la place du tien</label>
+    <input id="etiquette" maxlength="40" autocomplete="off" placeholder="Compte perso" aria-describedby="aideNom">
+    <p id="aideNom" class="conseil">Facultatif. Il est écrit dans le fichier, avec la banque et le mois.</p>
+    <fieldset class="masques">
+      <legend>Masquer aussi</legend>
+      <label><input type="checkbox" id="m-comptes">Numéros de compte et IBAN</label>
+      <label><input type="checkbox" id="m-cartes">Numéros de carte</label>
+      <label><input type="checkbox" id="m-numeros">Longs numéros, téléphones et mails</label>
+    </fieldset>
+    <p class="conseil">Les commerces, les bénéficiaires et les montants restent visibles. Tes réglages sont gardés sur cet appareil. <button type="button" id="oublier" class="lien">Les oublier</button></p>
+    <p id="memoire" class="etat" role="status"></p>
+    <label class="bouton principal pick"><span id="pickt">Choisir mes relevés PDF</span><input id="file" type="file" accept="application/pdf,.pdf" multiple></label>
+    <button type="button" id="vider" class="vider" hidden>Retirer tous les relevés</button>
+  </div>
   <p id="state" class="etat doux" role="status">Préparation de l'outil…</p>
+  <div id="mois" role="status"></div>
   <p class="conseil">Tes relevés restent sur ton appareil. Une fois « Prêt » affiché, tu peux même passer en mode avion.</p>
   <section id="edit" hidden>
     <h2>Ajuste les zones</h2>
     <p>Ce qui est grisé sera supprimé. Fais glisser les deux barres si besoin. Touche un cadre noir pour l'enlever.</p>
+    <p id="compte" class="doux"></p>
     <div id="pages"></div>
     <button type="button" class="principal" id="make">Créer le fichier nettoyé</button>
     <p id="mk" class="etat" role="status"></p>
+    <details>
+      <summary>Une page est mal reconnue ?</summary>
+      <p class="conseil">Ces mesures aident à corriger l'outil. Elles ne contiennent aucun mot, aucun montant et aucune date de tes relevés.</p>
+      <textarea id="diagnostic" rows="6" readonly aria-label="Mesures"></textarea>
+      <button type="button" id="copier">Copier les mesures</button>
+      <p id="copie" class="etat" role="status"></p>
+    </details>
   </section>
   <section id="res" hidden>
     <h2>Vérifie avant d'envoyer</h2>
