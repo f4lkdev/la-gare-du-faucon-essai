@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<title>Relevés</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="releve.css">
+<script src="../theme.js"></script>
+</head>
+<body>
+<main>
+  <a class="retour" href="../">La Gare</a>
+  <h1>Relevés</h1>
+  <p>Garde seulement les opérations. Le haut, le bas et les numéros de compte sont retirés du nouveau fichier.</p>
+  <label for="words">Mots à masquer partout</label>
+  <input id="words" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ton nom, ton prénom" aria-describedby="aideMots">
+  <p id="aideMots" class="conseil">Sépare-les par des virgules. Ils ne sont pas enregistrés.</p>
+  <label class="bouton principal pick"><span id="pickt">Choisir mes relevés PDF</span><input id="file" type="file" accept="application/pdf,.pdf" multiple></label>
+  <p id="state" class="etat doux" role="status">Préparation de l'outil…</p>
+  <p class="conseil">Tes relevés restent sur ton appareil. Une fois « Prêt » affiché, tu peux même passer en mode avion.</p>
+  <section id="edit" hidden>
+    <h2>Ajuste les zones</h2>
+    <p>Ce qui est grisé sera supprimé. Fais glisser les deux barres si besoin. Touche un cadre noir pour l'enlever.</p>
+    <div id="pages"></div>
+    <button type="button" class="principal" id="make">Créer le fichier nettoyé</button>
+    <p id="mk" class="etat" role="status"></p>
+  </section>
+  <section id="res" hidden>
+    <h2>Vérifie avant d'envoyer</h2>
+    <p id="proof"></p>
+    <p>Regarde chaque page : cherche ton nom, une adresse, un numéro de compte.</p>
+    <div id="out"></div>
+    <button type="button" class="principal" id="save">Enregistrer le PDF nettoyé</button>
+    <p id="sv" class="etat" role="status"></p>
+  </section>
+</main>
+<script src="pdf.min.js"></script>
+<script type="module" src="releve.js"></script>
+</body>
+</html>

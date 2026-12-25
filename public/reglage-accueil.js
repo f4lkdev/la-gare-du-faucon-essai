@@ -10,10 +10,11 @@ export const BLOCS = {
   achats: { nom: "Shopping", icone: "panier", tailles: ["tuile", "widget"], page: "achats/" },
   robert: { nom: "Petit Robert", icone: "dictionnaire", tailles: ["tuile", "widget"], page: "robert/" },
   projets: { nom: "Projets", icone: "tableau", tailles: ["tuile", "widget"], page: "projets/" },
+  releve: { nom: "Relevés", icone: "ciseaux", tailles: ["tuile"], page: "releve/" },
   ranger: { nom: "Liens", icone: "lien", tailles: ["tuile"] },
   univers: { nom: "Univers", icone: "⭐", tailles: ["widget"] },
 };
-export const DEPART = [["saisie", "widget"], ["biblio", "tuile"], ["notes", "tuile"], ["carnet", "tuile"], ["achats", "tuile"], ["robert", "tuile"], ["projets", "tuile"], ["ranger", "tuile"], ["univers", "widget"]].map(([id, taille]) => ({ id, taille }));
+export const DEPART = [["saisie", "widget"], ["biblio", "tuile"], ["notes", "tuile"], ["carnet", "tuile"], ["achats", "tuile"], ["robert", "tuile"], ["projets", "tuile"], ["releve", "tuile"], ["ranger", "tuile"], ["univers", "widget"]].map(([id, taille]) => ({ id, taille }));
 
 // Un univers peut aussi avoir sa propre tuile : « u: » suivi de son identifiant.
 export const estUnivers = (id) => /^u:[\w-]{1,60}$/.test(id);

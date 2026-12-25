@@ -1,4 +1,4 @@
-# La Gare (0.5.14)
+# La Gare (0.5.16)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -102,6 +102,18 @@ Ce qui attend David, puis l'avancement de chaque projet, à partir de trois base
 - « Ce qui m'attend » : les tâches ouvertes de David (« David », « David puis IA » ou sans personne) et toutes celles en attente de validation. Retards en tête.
 - Actifs : statuts Développement, Vitrine et Économique. Dans chaque groupe, le projet qui a bougé en dernier est en tête.
 - Aucun nom de projet ni de tâche dans ce dépôt.
+
+## Module Relevés
+
+Retire le haut, le bas et les numéros de compte des relevés bancaires PDF, avant de les confier à une IA. Le module tient dans `public/releve/` et `test/releve.test.js`.
+
+- Tout se passe sur l'appareil. Aucune route du serveur, aucune base Notion. La règle de `/releve/*` dans `_headers` (`connect-src 'none'`) empêche la page d'envoyer quoi que ce soit : ne pas l'assouplir.
+- Ne pas ajouter les PDF au menu Partager : si `sw.js` n'est pas actif, le fichier partagé passerait par le serveur.
+- `decoupe.js` : repères des relevés Société Générale, masques et écriture du nouveau PDF. `releve.js` : l'écran.
+- Le nouveau PDF ne contient que des images. L'outil le rouvre et vérifie qu'il ne reste aucun texte. Les opérations coupées par erreur sont signalées.
+- Le nom du fichier d'origine n'est jamais repris : il peut contenir le numéro de compte.
+- `pdf.min.js` et `pdf.worker.min.js` : PDF.js 3.11.174 (Mozilla, licence Apache 2.0), sans modification. Garder `isEvalSupported: false`.
+- Aucun vrai relevé dans ce dépôt : les essais sont inventés.
 
 ## Miniatures
 

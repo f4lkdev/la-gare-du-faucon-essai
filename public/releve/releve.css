@@ -1,0 +1,19 @@
+/* Relevés : complète style.css, avec les mêmes couleurs. */
+main{padding-bottom:48px}
+h1{font-size:32px;line-height:1.08}h2{margin-top:36px;font-size:21px}p{margin:8px 0 0}
+.retour{display:inline-flex;align-items:center;min-height:52px;color:var(--accent);font-weight:500;text-decoration:none}.retour::before{content:"←";margin-right:8px}
+.pick{position:relative;cursor:pointer}.pick input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}.pick:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.page{margin:28px 0 44px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.head b{font-size:18px}.keep{margin:0;font-size:16px;display:flex;align-items:center;gap:8px;min-height:44px}.keep input{min-height:0;padding:0;width:22px;height:22px;accent-color:var(--choix)}
+.sheet{position:relative;border:1px solid var(--trait);background:#fff;user-select:none;-webkit-user-select:none}
+.sheet>img{display:block;width:100%;pointer-events:none}
+.cut{position:absolute;left:0;right:0;background:rgba(40,42,60,.8);pointer-events:none;color:#fff;font-size:14px;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.grip{position:absolute;left:0;right:0;height:44px;margin-top:-22px;touch-action:none;cursor:ns-resize;z-index:3}
+.grip::before{content:"";position:absolute;left:0;right:0;top:20px;height:4px;background:var(--choix)}
+.grip::after{content:"↕";position:absolute;right:10px;top:2px;width:40px;height:40px;border-radius:50%;background:var(--choix);color:var(--surChoix);font:600 22px/40px system-ui;text-align:center}
+.box{position:absolute;background:#000;cursor:pointer}
+.drawing{touch-action:none;cursor:crosshair;outline:3px solid var(--choix)}.drawing .grip,.drawing .box{pointer-events:none}
+.off .sheet{display:none}
+.tools{display:grid;gap:10px;margin-top:12px}
+#out img{display:block;width:100%;margin-top:16px;border:1px solid var(--trait)}

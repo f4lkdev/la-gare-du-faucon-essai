@@ -79,12 +79,12 @@ globalThis.fetch = async (url, o = {}) => {
 };
 
 const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", webp: "image/webp", png: "image/png", woff2: "font/woff2", webmanifest: "application/manifest+json" };
-// Comme Cloudflare : la règle du carnet remplace celle de La Gare pour la politique de contenu.
-const [entetes, entetesCarnet] = readFileSync(new URL("_headers", racine), "utf8").split("/carnet/*").map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
+// Comme Cloudflare : les règles du carnet et des relevés remplacent celle de La Gare pour la politique de contenu.
+const [entetes, entetesCarnet, entetesReleve] = readFileSync(new URL("_headers", racine), "utf8").split(/^\/(?:carnet|releve)\/\*$/m).map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
 const ASSETS = { async fetch(r) {
-  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|notes|robert|projets)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
-  if (!/^((carnet|achats|notes|robert|projets)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
-  try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
+  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|notes|robert|projets|releve)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
+  if (!/^((carnet|achats|notes|robert|projets|releve)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), ...(nom.startsWith("releve/") && entetesReleve), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
 const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, NOTES_ID: BASES.rapides, FICHES_ID: BASES.fiches, CITATIONS_ID: BASES.citations, ASTUCES_ID: BASES.astuces, PITCHS_ID: BASES.pitchs, PROJETS_ID: BASES.projets, TACHES_ID: BASES.taches, ETAPES_ID: BASES.etapes, ASSETS };
 createServer(async (req, res) => {
