@@ -4,6 +4,7 @@ import { installerDictee } from "./dictee.js";
 import { installerGlisser } from "./glisser.js";
 import { dessinerIcone } from "./icones.js";
 import { adresseMiniature } from "./partage.js";
+import { actifs, attendDavid, aujourdhui, compter } from "./projets/tri.js";
 import { absents, ajouter, BLOCS, changerTaille, choisirFiche, deplacer, enCeMoment, estUnivers, lireReglage, ordonner, prochainTrajet, reglable, retirer, trier, universDe } from "./reglage-accueil.js";
 
 const CLE = "gare-accueil-1", MOMENT = "gare-moment", BROUILLON = "gare-saisie", FRAICHEUR = 60000;
@@ -47,6 +48,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     notes: async () => (await api("notes-rapides")).notes,
     achats: async () => (await api("achats")).articles.filter((a) => !estRegle(a)),
     robert: async () => (await api("robert")).fiches,
+    projets: () => api("projets"),
     carnet: async () => {
       const trajets = [];
       let suite = "", tours = 0;
@@ -92,6 +94,14 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     notes: (l) => (l.length ? l.slice(0, 3).map((n) => ligne("notes", n.titre, jour(n.date), "#n-" + n.id)) : "Aucune note à classer."),
     achats: (l) => (l.length ? l.slice(0, 3).map((a) => ligne("achats", a.nom, detailAchat(a), "#a-" + a.id)) : "Aucun article suivi."),
     carnet: (t) => (t ? ligne("carnet", t.Trajet || "Trajet sans nom", [t.Statut, t["date:Dates:start"] && jour(t["date:Dates:start"])].filter(Boolean).join(", ")) : "Aucun trajet prévu."),
+    projets: ({ projets, taches, soucis }) => {
+      const a = taches && attendDavid(taches, aujourdhui()), n = a?.maintenant.length;
+      return [
+        a ? ligne("projets", n ? compter(n, "tâche") + (n > 1 ? " t'attendent" : " t'attend") : "Rien d'urgent ne t'attend", a.retards ? a.retards + " en retard" : "") : "Tâches indisponibles.",
+        ...(projets ? actifs(projets).slice(0, 3).map((p) => ligne("projets", p.nom, p.ici || p.action, "#p-" + p.id)) : ["Projets indisponibles."]),
+        ...soucis,
+      ];
+    },
     robert: (l) => {
       fiche = l.find((f) => f.id === fiche?.id) || choisirFiche(l);
       if (!fiche) return "Aucune fiche pour l'instant.";

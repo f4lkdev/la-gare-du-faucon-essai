@@ -95,6 +95,16 @@ Fiches à retrouver et à réviser : mots, méthodes, astuces, poèmes et réfé
 - Une fiche se corrige dans Notion. Aucune fiche n'est supprimée par La Gare.
 - Aucun contenu de fiche dans ce dépôt.
 
+## Module Projets
+
+Ce qui attend David, puis l'avancement de chaque projet, à partir de trois bases Notion : projets (`PROJETS_ID`), tâches (`TACHES_ID`) et étapes (`ETAPES_ID`). Le module tient dans `public/projets/`, `src/projets.js` et `test/projets.test.js`.
+
+- Les trois bases doivent être ajoutées à la connexion Notion « La Gare ». Une base absente est signalée à l'écran, les autres s'affichent.
+- Lecture seule : La Gare ne modifie rien dans ces bases. Une tâche s'ouvre dans Notion.
+- « Ce qui m'attend » : les tâches ouvertes de David (« David », « David puis IA » ou sans personne) et toutes celles en attente de validation. Retards en tête.
+- Actifs : statuts Développement, Vitrine et Économique. Dans chaque groupe, le projet qui a bougé en dernier est en tête.
+- Aucun nom de projet ni de tâche dans ce dépôt.
+
 ## Miniatures
 
 Pour YouTube, l'image de la vidéo s'affiche dans La Gare et devient la couverture de la fiche, par simple lien. La page n'accepte des images que de `i.ytimg.com`. Pour les autres plateformes, La Gare affiche leur nom.

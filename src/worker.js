@@ -5,6 +5,7 @@ import { creerMorceaux } from "./morceaux.js";
 import { creerCarnet } from "./carnet.js";
 import { creerAchats } from "./achats.js";
 import { creerNotesRapides } from "./notes-rapides.js";
+import { BASES_PROJETS, creerProjets } from "./projets.js";
 import { BASES_ROBERT, creerRobert } from "./robert.js";
 import { cheminListe, creerGestionUnivers, enMorceaux, enTexte, texteBrut } from "./univers.js";
 
@@ -79,8 +80,8 @@ async function notion(env, chemin, corps, methode = corps ? "POST" : "GET") {
     if (chemin.startsWith("/data_sources/" + env.UNIVERS_ID)) throw new Refus(502, "La Gare n'a pas accès à la base Univers. Ajoute-la à la connexion Notion « La Gare ».");
     if (env.ACHATS_ID && chemin.startsWith("/data_sources/" + env.ACHATS_ID)) throw new Refus(502, "La Gare n'a pas accès à la base Achats. Dans Notion, ajoute « Achats & veille prix » à la connexion « La Gare ».");
     if (env.NOTES_ID && (chemin.startsWith("/data_sources/" + env.NOTES_ID) || corps?.parent?.data_source_id === env.NOTES_ID)) throw new Refus(502, "La Gare n'a pas accès aux notes. Dans Notion, ajoute « Notes rapides (à classer) » à la connexion « La Gare ».");
-    const baseRobert = BASES_ROBERT.find((b) => env[b.cle] && (chemin.startsWith("/data_sources/" + env[b.cle]) || corps?.parent?.data_source_id === env[b.cle]));
-    if (baseRobert) throw new Refus(502, `La Gare n'a pas accès à la base « ${baseRobert.nom} ». Dans Notion, ajoute-la à la connexion « La Gare ».`);
+    const baseConnue = [...BASES_ROBERT, ...BASES_PROJETS].find((b) => env[b.cle] && (chemin.startsWith("/data_sources/" + env[b.cle]) || corps?.parent?.data_source_id === env[b.cle]));
+    if (baseConnue) throw new Refus(502, `La Gare n'a pas accès à la base « ${baseConnue.nom} ». Dans Notion, ajoute-la à la connexion « La Gare ».`);
     if (chemin.startsWith("/data_sources/")) throw new Refus(502, "La Gare n'a pas accès à la base Sources.");
     throw new Refus(502, "Élément introuvable dans Notion. Rouvre La Gare.");
   }
@@ -94,6 +95,7 @@ const chercherMorceaux = creerMorceaux({ Refus });
 const achats = creerAchats({ notion, Refus });
 const notesRapides = creerNotesRapides({ notion, Refus });
 const robert = creerRobert({ notion, Refus });
+const projets = creerProjets({ notion, Refus });
 const repondreCarnet = creerCarnet({ notion, Refus });
 
 async function chercherDoublon(env, lien, video) {
@@ -224,6 +226,7 @@ async function repondre(requete, env) {
   if (route === "GET /api/notes-rapides/lire") return json(await notesRapides.ouvrir(env, url.searchParams.get("id")));
   if (route === "POST /api/notes-rapides") return json(await notesRapides.creer(env, await lireCorps(requete, 45000)), 201);
   if (route === "POST /api/notes-rapides/modifier") return json(await notesRapides.modifier(env, await lireCorps(requete, 45000)));
+  if (route === "GET /api/projets") return json(await projets.lister(env));
   if (route === "GET /api/robert") return json(await robert.lister(env));
   if (route === "GET /api/robert/lire") return json(await robert.ouvrir(env, url.searchParams.get("id")));
   if (route === "POST /api/robert") return json(await robert.creer(env, await lireCorps(requete, 45000)), 201);
