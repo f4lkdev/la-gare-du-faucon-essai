@@ -4,16 +4,16 @@ import { installerDictee } from "./dictee.js";
 import { installerGlisser } from "./glisser.js";
 import { dessinerIcone } from "./icones.js";
 import { adresseMiniature } from "./partage.js";
-import { absents, ajouter, BLOCS, changerTaille, choisirFiche, deplacer, estUnivers, lireReglage, ordonner, prochainTrajet, reglable, retirer, trier, universDe } from "./reglage-accueil.js";
+import { absents, ajouter, BLOCS, changerTaille, choisirFiche, deplacer, enCeMoment, estUnivers, lireReglage, ordonner, prochainTrajet, reglable, retirer, trier, universDe } from "./reglage-accueil.js";
 
-const CLE = "gare-accueil-1", BROUILLON = "gare-saisie", FRAICHEUR = 60000;
+const CLE = "gare-accueil-1", MOMENT = "gare-moment", BROUILLON = "gare-saisie", FRAICHEUR = 60000;
 const lireStock = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
 const garderStock = (cle, v) => { try { if (v) localStorage.setItem(cle, v); else localStorage.removeItem(cle); return true; } catch { return false; } };
 const jour = (d) => new Date(d).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long" });
-const compter = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+const dateDuJour = () => new Date().toLocaleDateString("fr-CA");
 
 export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUnivers, rangerLien }) {
-  let blocs = lireReglage(lireStock(CLE)), dictee = null, brouillon = lireStock(BROUILLON) || "", envoi = false, etatSaisie = ["", undefined], fiche = null, reponse = false;
+  let blocs = lireReglage(lireStock(CLE)), dictee = null, brouillon = lireStock(BROUILLON) || "", envoi = false, etatSaisie = ["", undefined], fiche = null, reponse = false, moment = lireStock(MOMENT) !== "non", surAccueil = false;
   const donnees = new Map(); // module -> { date, valeur, erreur, attente }
 
   // Les textes passent par textContent : rien de Notion n'est lu comme du code.
@@ -25,10 +25,11 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     return e;
   }
   const bouton = (contenu, action, options = {}) => el("button", { type: "button", onclick: action, ...options }, contenu);
-  const garder = (nouveaux) => {
-    blocs = nouveaux;
-    $("accueilEtat").textContent = garderStock(CLE, JSON.stringify(blocs)) ? "" : "Ce navigateur ne garde pas les réglages : ils seront perdus à la fermeture.";
+  const signaler = (garde) => {
+    $("accueilEtat").textContent = garde ? "" : "Ce navigateur ne garde pas les réglages : ils seront perdus à la fermeture.";
   };
+  const garder = (nouveaux) => { blocs = nouveaux; signaler(garderStock(CLE, JSON.stringify(blocs))); };
+  const garderMoment = (oui) => { moment = oui; signaler(garderStock(MOMENT, oui ? "" : "non")); }; // clé à part : le réglage des blocs garde son format
   const trouver = (id) => univers().find((u) => u.id === universDe(id));
   const nomDe = (id) => (estUnivers(id) ? trouver(id)?.nom : BLOCS[id].nom);
   const iconeDe = (id) => (estUnivers(id) ? trouver(id)?.icone : BLOCS[id].icone);
@@ -50,7 +51,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
       const trajets = [];
       let suite = "", tours = 0;
       do { const r = await api("carnet/trajets" + (suite ? "?suite=" + encodeURIComponent(suite) : "")); trajets.push(...r.trajets); suite = r.suite; } while (suite && ++tours < 5);
-      return prochainTrajet(trajets, new Date().toLocaleDateString("fr-CA"));
+      return prochainTrajet(trajets, dateDuJour());
     },
   };
   async function charger(id) {
@@ -62,6 +63,21 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     d.attente = false;
     const zone = $("accueil").querySelector(`[data-corps="${id}"]`);
     if (zone && donnees.get(id) === d) remplir(id, zone);
+    dessinerMoment();
+  }
+
+  // --- En ce moment : une ligne hors des blocs, pour ne rien changer à leur ordre ni à l'appui long ---
+
+  const enWidget = () => blocs.filter((b) => b.taille === "widget").map((b) => b.id);
+  const lusPourMoment = () => (moment ? ["carnet", "notes"].filter((id) => !enWidget().includes(id)) : []);
+  function dessinerMoment() {
+    const zone = $("accueilMoment"), lus = lusPourMoment();
+    if (!moment || !surAccueil) { zone.hidden = true; return; }
+    if (lus.some((id) => donnees.get(id)?.attente)) return; // tout arrive d'un coup : la page ne bouge qu'une fois
+    const valeur = (id) => { const d = donnees.get(id); return d?.date && !d.erreur ? d.valeur : null; };
+    const liste = enCeMoment({ trajet: valeur("carnet"), notes: valeur("notes")?.length, aujourdhui: dateDuJour(), widgets: enWidget() });
+    zone.replaceChildren(...liste.map(({ id, texte }) => bouton([dessinerIcone(BLOCS[id].icone), el("span", {}, texte)], () => ouvrir(id))));
+    zone.hidden = !liste.length;
   }
 
   const ligne = (id, titre, detail, suite, avant) => bouton([avant, el("span", {}, el("b", {}, titre), detail && el("small", {}, detail))], () => ouvrir(id, suite), { classe: "ligne" });
@@ -114,13 +130,14 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
       try { await api("notes-rapides", { texte: note }); vider(); donnees.delete("notes"); dire("Gardé dans tes notes.", true); }
       catch (e) { dire(e.message, false); if (e.statut === 401) gererErreur(e, "message"); }
       envoi = false; valider.disabled = false; zone.readOnly = false;
-      if (blocs.some((b) => b.id === "notes" && b.taille === "widget")) charger("notes");
+      if (enWidget().includes("notes") || lusPourMoment().includes("notes")) charger("notes");
     }
     zone.value = brouillon;
     zone.addEventListener("input", () => { brouillon = zone.value; garderStock(BROUILLON, brouillon); bloc.classList.toggle("rempli", Boolean(brouillon)); dire(""); });
     dictee = installerDictee({ bouton: micro, champ: zone, dire });
     const toit = document.createElementNS("http://www.w3.org/2000/svg", "svg"), trace = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    toit.setAttribute("viewBox", "0 0 404 34"); toit.setAttribute("class", "toit"); toit.setAttribute("aria-hidden", "true"); trace.setAttribute("d", "M202 0 404 34H0Z"); toit.append(trace);
+    toit.setAttribute("viewBox", "0 0 404 34"); toit.setAttribute("class", "toit"); toit.setAttribute("aria-hidden", "true"); toit.setAttribute("preserveAspectRatio", "none"); // sa hauteur est bornée sur grand écran
+    trace.setAttribute("d", "M202 0 404 34H0Z"); toit.append(trace);
     const bloc = el("section", { classe: "bloc facade" + (brouillon ? " rempli" : ""), "data-bloc": "saisie" }, toit, el("div", { classe: "note" }, zone, micro), el("div", { classe: "socle" }), aide, valider);
     dire(...etatSaisie);
     return bloc;
@@ -144,7 +161,8 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     for (const { id, taille } of visibles()) zone.push(id === "saisie" ? saisie() : taille === "tuile" ? tuile(id) : widget(id));
     zone.push(bouton("Personnaliser l'accueil", () => aller("reglage"), { classe: "bloc personnaliser" }));
     $("accueilBlocs").className = "tuiles"; $("accueilBlocs").replaceChildren(...zone);
-    for (const b of blocs) if (b.taille === "widget" && LECTURES[b.id]) charger(b.id);
+    for (const id of new Set([...enWidget(), ...lusPourMoment()])) if (LECTURES[id]) charger(id);
+    dessinerMoment();
   }
 
   // --- Personnaliser ---
@@ -166,10 +184,13 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     $("accueilBlocs").replaceChildren(...[
       el("div", { classe: "entete" }, el("h2", {}, "Personnaliser l'accueil"), bouton("Terminé", () => aller("accueil"))),
       el("p", { classe: "conseil" }, "Sur l'accueil, reste appuyé sur une icône ou un titre pour le déplacer. Une icône ouvre le module. Un widget montre aussi son contenu. Le réglage vaut pour cet appareil."),
+      el("div", { classe: "rang reglage" }, dessinerIcone("⭐"), el("span", {}, "En ce moment", el("small", { classe: "conseil" }, "Trajet proche, soldes et notes à classer, en haut de l'accueil."),
+        el("span", { classe: "tailles", role: "group", "aria-label": "Ligne En ce moment" },
+          [[true, "Affichée"], [false, "Masquée"]].map(([oui, nom]) => bouton(nom, () => { garderMoment(oui); dessinerReglage("moment" + oui); }, { "aria-pressed": String(oui === moment), "data-geste": "moment" + oui }))))),
       ...rangs,
       libres.length && el("h2", { classe: "titreAjout" }, "Ajouter"),
       libres.length && el("div", { classe: "choix" }, libres.map((id) => bouton([dessinerIcone(iconeDe(id)), nomDe(id)], () => changer(ajouter(liste, id)), { "aria-label": "Ajouter " + nomDe(id) }))),
-      bouton("Revenir à l'accueil de départ", () => changer(lireReglage(null)), { classe: "depart" }),
+      bouton("Revenir à l'accueil de départ", () => { garderMoment(true); changer(lireReglage(null)); }, { classe: "depart" }),
     ].filter(Boolean));
     const retrouver = focus && ($("accueilBlocs").querySelector(`[data-geste="${CSS.escape(focus)}"]`) || $("accueilBlocs").querySelector(`[data-geste="${CSS.escape(focus.replace(/haut$|bas$/, (x) => (x === "haut" ? "bas" : "haut")))}"]`));
     if (retrouver) retrouver.focus();
@@ -184,9 +205,9 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
   return {
     afficher(etape) {
       const visible = etape === "accueil" || etape === "reglage";
-      $("accueil").hidden = !visible;
+      $("accueil").hidden = !visible; surAccueil = etape === "accueil";
       if (!visible) { dictee?.abandonner(); return; }
-      if (etape === "accueil") dessinerAccueil(); else dessinerReglage();
+      if (surAccueil) dessinerAccueil(); else { dessinerMoment(); dessinerReglage(); }
       scrollTo(0, 0);
     },
     perimer(id) { donnees.delete(id); },

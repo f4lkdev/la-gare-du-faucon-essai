@@ -15,6 +15,9 @@ export function viser(boites, moi, x, y, ignore = -1) {
   return rang === moi ? -1 : rang;
 }
 
+// Sur une même ligne, chaque bloc compte pour toute la hauteur de la ligne : le vide sous un widget court est encore sa place.
+export const etirer = (boites) => boites.map((b) => ({ ...b, h: Math.max(...boites.filter((o) => o.y === b.y).map((o) => o.h)) }));
+
 export function installerGlisser(racine, poser) {
   let prise = null;
   const blocsDe = (zone) => [...zone.children].filter((e) => e.dataset.bloc);
@@ -23,16 +26,17 @@ export function installerGlisser(racine, poser) {
 
   function suivre() {
     const { bloc, zone } = prise, cadre = zone.getBoundingClientRect(), x = prise.x - cadre.left, y = prise.y - cadre.top;
-    const blocs = blocsDe(zone), moi = blocs.indexOf(bloc), avant = blocs.map(boite);
-    if (prise.ignore && !sous(boite(prise.ignore), x, y)) prise.ignore = null;
+    const blocs = blocsDe(zone), moi = blocs.indexOf(bloc), avant = etirer(blocs.map(boite));
+    if (prise.ignore && !sous(avant[blocs.indexOf(prise.ignore)], x, y)) prise.ignore = null;
     const rang = viser(avant, moi, x, y, blocs.indexOf(prise.ignore));
     if (rang >= 0) {
       if (rang > moi) for (const e of blocs.slice(moi + 1, rang + 1)) bloc.before(e);
       else bloc.after(...blocs.slice(rang, moi));
       prise.bouge = true;
-      prise.ignore = blocs.find((e) => e !== bloc && sous(boite(e), x, y)) || null;
+      const apres = etirer(blocs.map(boite));
+      prise.ignore = blocs.find((e, i) => e !== bloc && sous(apres[i], x, y)) || null;
       if (doux()) blocs.forEach((e, i) => {
-        const b = boite(e), dx = avant[i].x - b.x, dy = avant[i].y - b.y;
+        const b = apres[i], dx = avant[i].x - b.x, dy = avant[i].y - b.y;
         if (e !== bloc && (dx || dy)) e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
       });
     }

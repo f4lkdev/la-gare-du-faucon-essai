@@ -33,6 +33,8 @@ await ajouterFiche("citations", { Citation: titre("Une citation d'essai, assez l
 await ajouterFiche("astuces", { Astuce: titre("Raccourci d'essai"), "En bref": mot("Deux touches suffisent."), "Piège à éviter": mot("Ne marche pas partout."), Domaine: un("Windows"), Source: { url: "https://exemple.fr/aide" }, Statut: un("Vérifié") });
 for (const [nom, court, plus, cles, long] of [["Me présenter en 30 secondes", "Je relie les gens, les outils et les idées.", "Un exemple concret, puis une question.", "parcours, exemple, question", "Version longue d'essai, écrite dans la page."], ["Pourquoi cette idée", "Un problème vu sur le terrain.", "", "terrain, besoin"]])
   await ajouterFiche("pitchs", { Titre: titre(nom), "Version courte (mobile)": mot(court), "Développement (grand écran)": mot(plus), "Mots-clés": mot(cles), "Contexte d'usage": { multi_select: [{ name: "Entretien" }, { name: "Présentation" }] }, Univers: { multi_select: [{ name: "Portfolio" }] }, Statut: { status: { name: "Validé" } } }, long);
+const demain = new Date(Date.now() + 864e5).toLocaleDateString("fr-CA");
+await carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES.trajets }, properties: { Trajet: titre("Trajet d'essai"), Statut: un("Prévu"), Dates: { date: { start: demain } } } }) });
 carnet.liens.set("https://maps.app.goo.gl/essai", "https://www.google.com/maps/dir/Paris/Dieppe/@49.4,1.6,9z/data=!3m1");
 globalThis.fetch = async (url, o = {}) => {
   const rendu = await carnet.repondre(url, o);
