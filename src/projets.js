@@ -37,7 +37,7 @@ export function creerProjets({ notion, Refus }) {
       lignes.push(...(r.results || []).map((p) => lire(base, p)));
       suite = r.has_more ? r.next_cursor : null;
     } while (suite && lignes.length < MAX_LISTE);
-    return lignes;
+    return { lignes, coupee: Boolean(suite) };
   }
 
   // Une base en panne ou pas encore connectée ne cache pas les autres. Elle vaut « null », jamais une liste vide : « rien à faire » serait faux.
@@ -46,7 +46,7 @@ export function creerProjets({ notion, Refus }) {
     const pannes = lues.filter((l) => l.status === "rejected").map((l) => l.reason), imprevue = pannes.find((e) => !(e instanceof Refus));
     if (imprevue) throw imprevue;
     if (pannes.length === BASES_PROJETS.length) throw pannes[0];
-    const [projets, taches, etapes] = lues.map((l) => l.value || null);
+    const [projets, taches, etapes] = lues.map((l) => l.value?.lignes || null);
     return {
       projets: projets && projets.map(({ revue, ...p }) => {
         const siennes = (etapes || []).filter((e) => e.projets.includes(p.id)).map(({ nom, date, aVenir }) => ({ nom, date, aVenir }));
@@ -54,7 +54,7 @@ export function creerProjets({ notion, Refus }) {
         const prevues = siennes.filter((e) => e.aVenir).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
         return { ...p, bouge: [passees[0]?.date || "", revue].sort().at(-1), passees: passees.slice(0, MAX_ETAPES), prevues: prevues.slice(0, MAX_ETAPES), nbPassees: passees.length };
       }),
-      taches, soucis: pannes.map((e) => e.message),
+      taches, soucis: [...pannes.map((e) => e.message), ...BASES_PROJETS.filter((_, i) => lues[i].value?.coupee).map((b) => `Base « ${b.nom} » : seules les ${MAX_LISTE} premières lignes sont affichées.`)],
     };
   }
   return { lister };

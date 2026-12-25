@@ -60,6 +60,11 @@ test("lister : plus de 100 tâches", async () => {
   for (let i = 0; i < 130; i++) await ajouter("taches", { "Tâche": titre("T" + i), Statut: { status: { name: "À faire" } } });
   assert.equal((await appeler("projets")).taches.length, 130);
 });
+test("lister : au-delà du maximum, la coupure est signalée", async () => {
+  for (let i = 0; i < 1001; i++) await ajouter("taches", { "Tâche": titre("T" + i), Statut: { status: { name: "À faire" } } });
+  const r = await appeler("projets");
+  assert.equal(r.taches.length, 1000); assert.deepEqual(r.soucis, ["Base « Tâches » : seules les 1000 premières lignes sont affichées."]);
+});
 test("une base pas encore connectée est signalée, jamais montrée comme vide", async () => {
   await ajouter("projets", { Projet: titre("Cabane") });
   env.TACHES_ID = "inconnue";
