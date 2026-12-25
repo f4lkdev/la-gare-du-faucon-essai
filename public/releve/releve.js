@@ -241,8 +241,8 @@ $("make").onclick = async () => {
 $("save").onclick = async () => {
   if (!result) return;
   const { blob, name } = result;
-  if (window.enregistrerFichier) { const r = await window.enregistrerFichier(name, blob); return say($("sv"), r || `Enregistré sous ${name}.`, r); } // page autonome, hors de La Gare
+  if (window.enregistrerFichier) { const r = await window.enregistrerFichier(name, blob); return say($("sv"), r || `Enregistré. Le fichier à envoyer s'appelle ${name}`, r); } // page autonome, hors de La Gare
   const a = mk("a"), url = URL.createObjectURL(blob);
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 6e4);
-  say($("sv"), `Enregistré dans tes téléchargements : ${name}`);
+  say($("sv"), `Enregistré dans tes téléchargements. Le fichier à envoyer s'appelle ${name}`);
 };

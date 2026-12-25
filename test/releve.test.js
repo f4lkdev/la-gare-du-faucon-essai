@@ -64,6 +64,8 @@ test("les commerces et les bénéficiaires restent visibles", () => {
 test("masques : comptes, longs numéros, mots choisis, et cases décochées", () => {
   for (const t of ["30003 01234 00051234567 89", "1234567890123", "a.b@exemple.fr", "01 23 45 67 89", "1234 5678 9012 3456"]) assert.equal(visible(t), "#", t);
   assert.equal(visible("DE: Éric TESTEUR", "testeur, eric"), "DE: #"); assert.equal(visible("JEANNE", "jean"), "JEANNE");
+  for (const t of ["JEAN DA TESTEUR", "M TESTEUR JEAN", "MME TESTEUR", "JEAN-TESTEUR"]) assert.ok(!/JEAN|TESTEUR/.test(visible(t, " Jean  da Testeur ")), t);
+  assert.equal(visible("CARREFOUR DA VINCI", "Jean da Testeur"), "CARREFOUR DA VINCI");
   assert.equal(visible("CARTE X1234 REF 1234567890", "", { comptes: true, cartes: false, numeros: false }), "CARTE X1234 REF 1234567890");
 });
 test("un masque ne déborde pas sur la ligne voisine, même si la police annonce une hauteur trop grande", () => {

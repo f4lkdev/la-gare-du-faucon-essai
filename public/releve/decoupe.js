@@ -133,7 +133,8 @@ function rects(l, de, a, W, H, part) {
     return [{ x: x / W, y: (o.y - o.h * 0.88) / H, w: (e - x) / W, h: o.h * 1.14 / H }];
   });
 }
-export const lireMots = (saisie) => saisie.split(/[,;]/).map((m) => flat(m.trim())).filter((m) => m.length > 1);
+// « Jean Testeur » sans virgule masque aussi « TESTEUR JEAN » et chaque mot seul. Les particules (de, da) ne comptent pas seules.
+export const lireMots = (saisie) => [...new Set(saisie.split(/[,;\n]/).map((m) => flat(m.trim()).replace(/\s+/g, " ")).flatMap((m) => [m, ...m.split(" ").filter((x) => x.length > 2)]).filter((m) => m.length > 1))];
 export function autoBoxes(p, masques, saisie, part) {
   const mots = lireMots(saisie), boites = p.lines.flatMap((l) => aMasquer(l, masques, mots).flatMap(([a, b, genre]) => rects(l, a, b, p.W, p.H, part).map((r, i) => ({ ...r, genre, premier: i === 0 }))));
   if (masques.comptes) for (const t of p.turned) boites.push({ x: t.x / p.W, y: t.y / p.H, w: t.w / p.W, h: t.h / p.H, genre: "marge", premier: true });
