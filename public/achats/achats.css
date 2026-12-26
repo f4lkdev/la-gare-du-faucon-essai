@@ -38,3 +38,7 @@ summary { display:flex; align-items:center; min-height:48px; color:var(--accent)
 @media (max-width:359px) { .ligne { flex-direction:column; } .ligne button { width:100%; } }
 .discret + button { margin-top:8px; }
 .note textarea { padding-right:76px; }
+/* Listes de l'équipement : la Shopping list en fait partie. */
+.onglets { display:grid; grid-template-columns:repeat(3, 1fr); margin-top:16px; padding:4px; border-radius:6px; background:var(--salle); }
+.onglets a { display:grid; place-items:center; min-height:46px; border-radius:4px; color:var(--doux); font-weight:500; text-decoration:none; } .onglets a[aria-current] { background:var(--fond); color:var(--texte); box-shadow:0 0 0 1.5px var(--trait); }
+.achete { margin-top:10px; }

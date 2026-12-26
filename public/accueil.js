@@ -37,7 +37,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
   const visibles = () => blocs.filter((b) => !estUnivers(b.id) || trouver(b.id)); // un univers supprimé n'a plus de tuile
   const ouvrir = (id, suite = "") => {
     if (estUnivers(id)) ouvrirUnivers(universDe(id));
-    else if (BLOCS[id].page) location.href = BLOCS[id].page + suite;
+    else if (BLOCS[id].page) location.href = ((suite && BLOCS[id].articles) || BLOCS[id].page) + suite;
     else aller(id);
   };
 
@@ -78,7 +78,7 @@ export function creerAccueil({ $, api, gererErreur, univers, aller, ouvrirUniver
     if (lus.some((id) => donnees.get(id)?.attente)) return; // tout arrive d'un coup : la page ne bouge qu'une fois
     const valeur = (id) => { const d = donnees.get(id); return d?.date && !d.erreur ? d.valeur : null; };
     const liste = enCeMoment({ trajet: valeur("carnet"), notes: valeur("notes")?.length, aujourdhui: dateDuJour(), widgets: enWidget() });
-    zone.replaceChildren(...liste.map(({ id, texte }) => bouton([dessinerIcone(BLOCS[id].icone), el("span", {}, texte)], () => ouvrir(id))));
+    zone.replaceChildren(...liste.map(({ id, texte }) => bouton([dessinerIcone(BLOCS[id].icone), el("span", {}, texte)], () => ouvrir(id, id === "achats" ? "#" : "")))); // les soldes concernent la Shopping list
     zone.hidden = !liste.length;
   }
 

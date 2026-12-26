@@ -33,6 +33,9 @@ await ajouterFiche("citations", { Citation: titre("Une citation d'essai, assez l
 await ajouterFiche("astuces", { Astuce: titre("Raccourci d'essai"), "En bref": mot("Deux touches suffisent."), "Piège à éviter": mot("Ne marche pas partout."), Domaine: un("Windows"), Source: { url: "https://exemple.fr/aide" }, Statut: un("Vérifié") });
 for (const [nom, court, plus, cles, long] of [["Me présenter en 30 secondes", "Je relie les gens, les outils et les idées.", "Un exemple concret, puis une question.", "parcours, exemple, question", "Version longue d'essai, écrite dans la page."], ["Pourquoi cette idée", "Un problème vu sur le terrain.", "", "terrain, besoin"]])
   await ajouterFiche("pitchs", { Titre: titre(nom), "Version courte (mobile)": mot(court), "Développement (grand écran)": mot(plus), "Mots-clés": mot(cles), "Contexte d'usage": { multi_select: [{ name: "Entretien" }, { name: "Présentation" }] }, Univers: { multi_select: [{ name: "Portfolio" }] }, Statut: { status: { name: "Validé" } } }, long);
+for (const [nom, modele, etat, date, magasin, prix, facture] of [["Écran d'essai", "Marque A 27", "En service"], ["Clavier d'essai", "Marque B", "Inutilisé", "2026-11-25", "Magasin en ligne", 24.99], ["Casque d'essai, avec un nom assez long pour passer à la ligne", "Marque C, modèle très détaillé", "En service", "2025-02-03", "Boutique", 129, "https://drive.google.com/file/d/essai/view"]])
+  await ajouterFiche("materiel", { "Élément": titre(nom), "Marque et modèle": mot(modele), "État": un(etat), "Acheté le": { date: date ? { start: date } : null }, Magasin: mot(magasin), "Prix payé (€)": { number: prix || null }, Facture: { url: facture || null } });
+await ajouterFiche("logiciels", { Logiciel: titre("Logiciel d'essai"), Licence: un("Freemium"), "Statut personnel": un("À tester") });
 const demain = new Date(Date.now() + 864e5).toLocaleDateString("fr-CA");
 await carnet.repondre("https://api.notion.com/v1/pages", { method: "POST", body: JSON.stringify({ parent: { data_source_id: BASES.trajets }, properties: { Trajet: titre("Trajet d'essai"), Statut: un("Prévu"), Dates: { date: { start: demain } } } }) });
 // Tableau des projets : tout est inventé. Les dates se calculent à partir d'aujourd'hui, pour garder des retards.
@@ -84,11 +87,11 @@ const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "t
 // Comme Cloudflare : la règle du carnet remplace celle de La Gare pour la politique de contenu.
 const [entetes, entetesCarnet] = readFileSync(new URL("_headers", racine), "utf8").split("/carnet/*").map((t) => Object.fromEntries([...t.matchAll(/^ {2}([\w-]+): (.+)$/gm)].map((m) => [m[1], m[2]])));
 const ASSETS = { async fetch(r) {
-  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|notes|robert|projets)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
-  if (!/^((carnet|achats|notes|robert|projets)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
+  const nom = new URL(r.url).pathname.slice(1).replace(/^((carnet|achats|equipement|notes|robert|projets)\/)?$/, "$1index.html"), duCarnet = nom.startsWith("carnet/");
+  if (!/^((carnet|achats|equipement|notes|robert|projets)\/)?[\w.-]+$/.test(nom)) return new Response("", { status: 404 });
   try { return new Response(readFileSync(new URL(nom, racine)), { headers: { ...entetes, ...(duCarnet && entetesCarnet), "Content-Type": types[nom.split(".").pop()] || "text/plain" } }); } catch { return new Response("", { status: 404 }); }
 } };
-const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, NOTES_ID: BASES.rapides, FICHES_ID: BASES.fiches, CITATIONS_ID: BASES.citations, ASTUCES_ID: BASES.astuces, PITCHS_ID: BASES.pitchs, PROJETS_ID: BASES.projets, TACHES_ID: BASES.taches, ETAPES_ID: BASES.etapes, ASSETS };
+const env = { NOTION_TOKEN: "factice", CODE_ACCES: CODE, SOURCES_ID: "base", UNIVERS_ID: "univers", ACHATS_ID: BASES.achats, MATERIEL_ID: BASES.materiel, LOGICIELS_ID: BASES.logiciels, NOTES_ID: BASES.rapides, FICHES_ID: BASES.fiches, CITATIONS_ID: BASES.citations, ASTUCES_ID: BASES.astuces, PITCHS_ID: BASES.pitchs, PROJETS_ID: BASES.projets, TACHES_ID: BASES.taches, ETAPES_ID: BASES.etapes, ASSETS };
 createServer(async (req, res) => {
   const morceaux = []; for await (const m of req) morceaux.push(m);
   const r = await worker.fetch(new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers: req.headers, body: morceaux.length ? Buffer.concat(morceaux) : undefined }), env);

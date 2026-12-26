@@ -8,7 +8,8 @@ export const BLOCS = {
   biblio: { nom: "Bibliothèque", icone: "📚", tailles: ["tuile", "widget"] },
   notes: { nom: "Notes", icone: "note", tailles: ["tuile", "widget"], page: "notes/" },
   carnet: { nom: "Carnet", icone: "voiture", tailles: ["tuile", "widget"], page: "carnet/" },
-  achats: { nom: "Shopping", icone: "panier", tailles: ["tuile", "widget"], page: "achats/" },
+  // L'identifiant reste « achats » pour garder les réglages déjà faits. Les articles s'ouvrent dans la Shopping list, qui fait partie de l'équipement.
+  achats: { nom: "Équipement", icone: "boite", tailles: ["tuile", "widget"], page: "equipement/", articles: "achats/" },
   robert: { nom: "Petit Robert", icone: "dictionnaire", tailles: ["tuile", "widget"], page: "robert/" },
   projets: { nom: "Projets", icone: "tableau", tailles: ["tuile", "widget"], page: "projets/" },
   ranger: { nom: "Liens", icone: "lien", tailles: ["tuile"] },

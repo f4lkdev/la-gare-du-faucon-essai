@@ -88,7 +88,9 @@ function vueListe() {
     const texte = champ.value.trim(), lien = extraireLien([texte, /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(texte) ? "https://" + texte : ""]);
     garderBrouillon({ lien, nom: lien ? "" : texte }); location.hash = "ajout";
   };
-  return [el("h1", {}, "Shopping list"), el("form", { classe: "ligne", onsubmit: ajouter }, champ, el("button", { classe: "fort" }, "Mettre de côté")), frise(),
+  return [el("h1", {}, "Shopping list"),
+    el("nav", { classe: "onglets", "aria-label": "Listes" }, [["#", "Shopping"], ["../equipement/#materiel", "Matériel"], ["../equipement/#logiciels", "Logiciels"]].map(([href, nom]) => el("a", { href, "aria-current": href === "#" && "page" }, nom))),
+    el("form", { classe: "ligne", onsubmit: ajouter }, champ, el("button", { classe: "fort" }, "Mettre de côté")), frise(),
     ...groupe("Pour les soldes", de("Soldes")),
     ...groupe("Black Friday", passes, bouton(passes.length > 1 ? `Passer ces ${passes.length} articles aux soldes` : "Passer cet article aux soldes", () => passerAuxSoldes(passes), "discret")),
     ...groupe("Au prix visé", de("Dès que prix cible")), ...groupe("Pas pressé", de("Pas pressé")), ...groupe("Moment à choisir", de("")),
@@ -188,6 +190,7 @@ function vueFiche(a) {
     ecart === null ? null : el("p", {}, ecart <= 0 ? "Prix visé atteint." : `Encore ${euros(ecart)} de trop.`),
     a.illisibles.length ? el("p", { classe: "non" }, `Une ligne de « ${a.illisibles.join(" » et « ")} » est illisible dans Notion.`) : null,
     a.lien || notion ? el("div", { classe: "paire" }, a.lien ? el("a", { classe: "bouton", href: a.lien, target: "_blank", rel: "noopener noreferrer" }, "Voir le produit") : null, notion ? el("a", { classe: "bouton", href: a.notion, target: "_blank", rel: "noopener" }, "Ouvrir la fiche") : null) : null,
+    a.statut === "Abandonné" ? null : el("div", { classe: "achete" }, el("a", { classe: "bouton fort", href: "../equipement/#achat-" + a.id }, a.statut === "Acheté" ? "L'ajouter à mon équipement" : "Je l'ai acheté")),
     el("h2", {}, "Prix"), a.prix.map((p) => releve(jour(p.date), p.montant, p.ou)), a.cible ? releve("Prix visé", a.cible, "", true) : null,
     a.corrigible && a.prix.length ? bouton(`Retirer le dernier prix (${euros(a.prix.at(-1).montant)})`, () => agir({ action: "retirer-prix", montant: a.prix.at(-1).montant }), "discret") : null,
     a.lien ? bouton("Lire le prix du jour sur la page", lirePage) : null,

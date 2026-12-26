@@ -1,4 +1,4 @@
-# La Gare (0.5.15)
+# La Gare (0.5.16)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -74,6 +74,18 @@ Produits mis de côté, prix notés et comparaison, dans la base Notion « Achat
 - « Retirer le dernier prix » l'enlève et recalcule le meilleur prix.
 - Aucun article n'est supprimé : « Acheté » et « Abandonné » le rangent dans « Réglés ».
 - Dates des soldes : `SOLDES` dans `public/achats/suivi.js`, à compléter à chaque saison.
+
+## Module Équipement
+
+Matériel, logiciels, factures et classeur papier, dans deux bases Notion : « Inventaire matériel » (`MATERIEL_ID`) et « Bibliothèque des logiciels et outils numériques » (`LOGICIELS_ID`). Le module tient dans `public/equipement/`, `src/equipement.js` et `test/equipement.test.js`. La Shopping list en est le premier onglet, et l'icône « Équipement » de l'accueil garde l'identifiant `achats`.
+
+- Les deux bases doivent être ajoutées à la connexion Notion « La Gare ». Une base absente est signalée à l'écran, l'autre s'affiche.
+- Colonnes d'achat, dans les deux bases : « Acheté le » (date), « Magasin » (texte), « Prix payé (€) » (nombre), « Cadre » (Personnel ou Professionnel), « Facture » (URL), « Original papier » (texte). Pour le matériel seulement : « Vendu le » (date), « Prix de vente (€) » (nombre) et « Fin de garantie » (date, facultative à remplir).
+- « Je l'ai acheté », dans la Shopping list, crée la fiche d'équipement puis passe l'article en « Acheté ». Un nom déjà présent est refusé, pour éviter les doublons.
+- La Gare n'accède ni à Drive ni aux mails : elle garde le lien du fichier et prépare une consigne à coller dans n'importe quelle IA. La règle de rangement est dans `REGLE` (`public/equipement/regles.js`) et dans Notion.
+- Un original papier reçoit un numéro par année d'achat (`2026-001`). Aucun numéro n'est donné si une des deux bases est illisible.
+- Aucune fiche n'est supprimée : « Je l'ai vendu » la garde, avec sa facture, et met l'état « Vendu ». Un objet à l'état « Vendu » ou « Retourné » sort des listes et de l'assurance.
+- Aucun objet, prix ni lien personnel dans ce dépôt.
 
 ## Module Notes
 
