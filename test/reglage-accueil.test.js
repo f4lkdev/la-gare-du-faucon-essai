@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { absents, ajouter, BLOCS, changerTaille, choisirFiche, DEPART, deplacer, lireReglage, ordonner, prochainTrajet, retirer, trier } from "../public/reglage-accueil.js";
-import { viser } from "../public/glisser.js";
+import { absents, ajouter, BLOCS, changerTaille, choisirFiche, DEPART, deplacer, enCeMoment, lireReglage, ordonner, prochainTrajet, retirer, trier } from "../public/reglage-accueil.js";
+import { etirer, viser } from "../public/glisser.js";
 import { aUnTrace } from "../public/icones.js";
 
 const ids = (l) => l.map((b) => b.id);
@@ -65,4 +65,44 @@ test("glisser : le rang visé suit le doigt", () => {
   assert.equal(viser(b, 2, 300, 40), -1);
   assert.equal(viser(b, 0, 40, 400), 3); // sous le dernier bloc
   assert.equal(viser(b, 3, 40, -20), 0); // au-dessus de tout
+});
+test("glisser : trois widgets par ligne, de hauteurs différentes", () => {
+  const b = etirer([[0, 0, 300, 250], [310, 0, 300, 90], [620, 0, 300, 180], [0, 260, 300, 100]].map(([x, y, l, h]) => ({ x, y, l, h })));
+  assert.deepEqual(b.map((x) => x.h), [250, 250, 250, 100]);
+  assert.equal(viser(b, 0, 400, 200), 1); // dans le vide sous un widget court : c'est encore sa place
+  assert.equal(viser(b, 0, 700, 240), 2);
+  assert.equal(viser(b, 1, 400, 200), -1);
+  assert.equal(viser(b, 3, 400, 50), 1);
+  assert.equal(viser(b, 0, 500, 300), 3); // vide en bout de dernière ligne
+});
+test("réglage enregistré avant la 0.5.15 : relu à l'identique", () => {
+  const ancien = '[{"id":"univers","taille":"widget","ordre":["u:b","u:a"]},{"id":"saisie","taille":"widget"},{"id":"notes","taille":"widget"},{"id":"u:abc-1","taille":"tuile"}]';
+  assert.equal(JSON.stringify(lireReglage(ancien)), ancien);
+});
+const trajet = (Trajet, Statut, d) => ({ Trajet, Statut, "date:Dates:start": d });
+const textes = (o) => enCeMoment({ aujourdhui: "2026-12-25", ...o }).map((x) => x.texte);
+test("en ce moment : le trajet en cours, d'aujourd'hui ou de demain", () => {
+  assert.deepEqual(textes({}), []);
+  assert.deepEqual(enCeMoment({ aujourdhui: "2026-12-25", trajet: trajet("Mer", "En cours", "2026-12-20") }), [{ id: "carnet", texte: "En cours : Mer" }]);
+  assert.deepEqual(textes({ trajet: trajet("Mer", "Prévu", "2026-12-25T09:00:00+01:00") }), ["Aujourd'hui : Mer"]);
+  assert.deepEqual(textes({ trajet: trajet("Mer", "Réservé", "2026-12-26") }), ["Demain : Mer"]);
+  assert.deepEqual(textes({ trajet: trajet("Mer", "Prévu", "2026-12-27") }), []);
+  assert.deepEqual(textes({ trajet: trajet("Mer", "Prévu") }), []);
+  assert.deepEqual(textes({ trajet: trajet("", "En cours") }), ["En cours : Trajet sans nom"]);
+  assert.deepEqual(textes({ aujourdhui: "2026-12-31", trajet: trajet("Mer", "Prévu", "2027-01-01") }), ["Demain : Mer"]);
+  assert.deepEqual(textes({ aujourdhui: "2028-02-28", trajet: trajet("Mer", "Prévu", "2028-02-29") }), ["Demain : Mer"]);
+});
+test("en ce moment : les soldes, de la veille au dernier jour", () => {
+  assert.deepEqual(textes({ aujourdhui: "2027-01-04" }), []);
+  assert.deepEqual(textes({ aujourdhui: "2027-01-05" }), ["Les soldes commencent demain"]);
+  assert.deepEqual(textes({ aujourdhui: "2027-02-09" }), ["Dernier jour des soldes"]);
+  assert.deepEqual(textes({ aujourdhui: "2027-02-10" }), []);
+});
+test("en ce moment : deux éléments au plus, sans répéter un widget", () => {
+  const tout = { aujourdhui: "2027-01-06", trajet: trajet("Mer", "En cours", "2027-01-06"), notes: 1 }, ids = (o) => enCeMoment({ ...tout, ...o }).map((x) => x.id);
+  assert.deepEqual(ids({}), ["carnet", "achats"]);
+  assert.deepEqual(ids({ widgets: ["carnet"] }), ["achats", "notes"]);
+  assert.deepEqual(ids({ widgets: ["carnet", "achats", "notes"] }), []);
+  assert.deepEqual(textes({ notes: 1 }), ["1 note à classer"]);
+  assert.deepEqual(textes({ notes: 2 }), ["2 notes à classer"]);
 });

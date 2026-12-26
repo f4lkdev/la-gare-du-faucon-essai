@@ -1,4 +1,5 @@
 // Règles de l'accueil : modules proposés, ordre, taille et tri de la saisie. Calculs seuls, sans page ni réseau.
+import { prochainesSoldes } from "./achats/suivi.js";
 import { completerLien, extraireLien } from "./partage.js";
 
 // « tailles » : une tuile ouvre le module, un widget montre aussi son contenu.
@@ -63,6 +64,18 @@ export function prochainTrajet(trajets, aujourdhui) {
   const debut = (t) => t["date:Dates:start"] || "", fin = (t) => (t["date:Dates:end"] || debut(t)).slice(0, 10);
   return trajets.find((t) => t.Statut === "En cours")
     || trajets.filter((t) => ["Prévu", "Réservé"].includes(t.Statut) && fin(t) >= aujourdhui).sort((a, b) => debut(a).localeCompare(debut(b)))[0] || null;
+}
+
+// La ligne « En ce moment » : deux éléments au plus, du plus pressé au moins pressé. Un module déjà en widget n'est pas répété.
+const lendemain = (jour) => new Date(Date.parse(jour) + 864e5).toISOString().slice(0, 10);
+export function enCeMoment({ trajet = null, notes = 0, aujourdhui, widgets = [] }) {
+  const debut = (trajet?.["date:Dates:start"] || "").slice(0, 10), soldes = prochainesSoldes(aujourdhui);
+  const quand = trajet?.Statut === "En cours" ? "En cours" : !debut ? "" : debut <= aujourdhui ? "Aujourd'hui" : debut === lendemain(aujourdhui) ? "Demain" : "";
+  return [
+    quand && { id: "carnet", texte: `${quand} : ${trajet.Trajet || "Trajet sans nom"}` },
+    soldes && soldes.avant <= 1 && { id: "achats", texte: soldes.titre },
+    notes > 0 && { id: "notes", texte: `${notes} note${notes > 1 ? "s" : ""} à classer` },
+  ].filter((x) => x && !widgets.includes(x.id)).slice(0, 2);
 }
 
 // À réviser : d'abord ce qui n'est pas su. « sauf » évite de remontrer la même fiche.

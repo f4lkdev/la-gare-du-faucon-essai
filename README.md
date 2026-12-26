@@ -1,4 +1,4 @@
-# La Gare (0.5.14)
+# La Gare (0.5.15)
 
 Mini-appli Android de David : partager un lien, choisir ses univers, dicter une note, et la fiche arrive dans la base Notion « Sources ».
 
@@ -9,6 +9,8 @@ Mini-appli Android de David : partager un lien, choisir ses univers, dicter une 
 - `public/theme.js` et `public/apparence.js` : choix des couleurs (3 thèmes) et du mode (automatique, clair, sombre), gardé sur l'appareil.
 - `public/jost.woff2` : police Jost, licence libre dans `public/jost-licence.txt`.
 - `public/accueil.js` : l'accueil, en tuiles et widgets. `public/reglage-accueil.js` : modules proposés, ordre, taille, tri de la saisie. Le réglage reste sur l'appareil.
+- L'accueil s'adapte à l'écran : une colonne de widgets sur téléphone, deux dès 700 px, trois dès 1100 px. L'ordre choisi reste le même partout.
+- « En ce moment », en haut de l'accueil : trajet en cours, d'aujourd'hui ou de demain, soldes, notes à classer. Deux éléments au plus, sans répéter un widget affiché. La ligne se masque dans « Personnaliser l'accueil » ; affichée, elle lit le Carnet et les Notes à l'ouverture de l'accueil. Aucune habitude d'usage n'est suivie.
 - `public/glisser.js` : sur l'accueil, déplacer un bloc en restant appuyé dessus. Les univers ont leur propre ordre, gardé avec le réglage.
 - `public/ecrans.js` : passage d'un écran à l'autre et bouton Retour. Un partage ouvre directement « Ranger un lien », sans passer par l'accueil.
 - `public/univers.js` : la barre des univers et le mode Organiser.

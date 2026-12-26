@@ -116,6 +116,7 @@ main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #b
 
 /* Accueil : tuiles et widgets */
 .en-accueil > :is(#hall, #fini, #formSource, #onglets) { display:none !important; } main.en-accueil { padding-bottom:24px !important; }
+#accueilMoment { display:flex; flex-wrap:wrap; gap:0 20px; margin:-6px 0 6px; } #accueilMoment button { display:flex; align-items:center; gap:8px; width:auto; max-width:100%; min-height:44px; padding:0; border:0; text-align:left; line-height:1.2; } #accueilMoment span { min-width:0; overflow-wrap:anywhere; } #accueilMoment .icone { width:22px; height:22px; color:var(--accent); }
 .tuiles { position:relative; display:grid; grid-template-columns:repeat(auto-fill, minmax(80px, 1fr)); gap:14px 6px; } #accueilBlocs > .bloc { grid-column:1/-1; min-width:0; }
 .tuile { display:flex; flex-direction:column; align-items:center; gap:7px; padding:4px 0; border:0; line-height:1.15; }
 .tuile span { max-width:100%; font-size:14px; overflow-wrap:break-word; hyphens:auto; } .tuile .icone { flex:none; box-sizing:border-box; width:60px; height:60px; padding:15px; color:var(--surChoix); background:var(--choix); border-radius:18px; } .tuile[data-bloc^="u:"] .icone { color:var(--surToit); background:var(--toit); }
@@ -132,8 +133,9 @@ main:has(.gestion) #onglets, main:has(#connexion:not([hidden])) :is(#onglets, #b
 .facade textarea { border-radius:0; resize:none; }
 .personnaliser { border-style:dashed; color:var(--accent); }
 .titreAjout { margin-top:28px; } .depart { margin-top:28px; } #accueil .conseil { margin-bottom:10px; }
-.reglage { padding:8px 0; } .tailles { display:flex; gap:6px; margin-top:6px; } .rang .tailles button { width:auto; min-height:44px; padding:0 12px; border:1.5px solid var(--trait); border-radius:22px; font-size:15px; } .rang .tailles button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
-@media (min-width:700px) { main.en-accueil { max-width:900px; } .en-accueil .tuiles { grid-template-columns:repeat(8, minmax(0, 1fr)); } #accueilBlocs.tuiles > .bloc.garni { grid-column:span 4; } }
+.reglage { padding:8px 0; } .reglage small { display:block; margin:2px 0 0; line-height:1.3; } .tailles { display:flex; gap:6px; margin-top:6px; } .rang .tailles button { width:auto; min-height:44px; padding:0 12px; border:1.5px solid var(--trait); border-radius:22px; font-size:15px; } .rang .tailles button[aria-pressed="true"] { background:var(--choix); border-color:var(--choix); color:var(--surChoix); }
+@media (min-width:700px) { main.en-accueil { max-width:900px; } .en-accueil .tuiles { grid-template-columns:repeat(8, minmax(0, 1fr)); } #accueilBlocs.tuiles > .bloc.garni { grid-column:span 4; align-self:start; } .facade .toit { height:44px; } .facade .toit path { vector-effect:non-scaling-stroke; } }
+@media (min-width:1100px) { main.en-accueil:has(#accueilBlocs.tuiles) { max-width:1280px; } .en-accueil .tuiles { grid-template-columns:repeat(12, minmax(0, 1fr)); } }
 
 /* Bibliothèque */
 .en-biblio > :is(#hall, #fini, #formSource), .en-biblio > header span { display:none !important; }
